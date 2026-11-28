@@ -19,6 +19,24 @@ CREATE SCHEMA public;
 COMMENT ON SCHEMA public IS 'standard public schema';
 
 --
+-- Name: admin_errori(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_errori(p_giorni integer DEFAULT 7) RETURNS json
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not public.is_admin() then return json_build_object('ok', false, 'msg', 'Solo per amministratori'); end if;
+  return json_build_object('ok', true, 'righe', coalesce((select json_agg(r order by r.tot desc, r.ultimo desc) from (
+    select e.firma, max(e.msg) as msg, max(e.dove) as dove, max(e.stack) as stack, max(e.pagina) as pagina, max(e.ver) as ver,
+           max(e.ua) as ua, sum(e.n)::int as tot, sum(e.utenti)::int as utenti, count(*)::int as giorni, min(e.primo) as primo, max(e.ultimo) as ultimo
+      from public.world_errori e
+     where e.giorno >= (now() at time zone 'Europe/Rome')::date - greatest(1, least(coalesce(p_giorni, 7), 60))
+     group by e.firma limit 200) r), '[]'::json));
+end $$;
+
+--
 -- Name: admin_link_sponsor(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5804,6 +5822,33 @@ begin
 end $$;
 
 --
+-- Name: world_errore(text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_errore(p_msg text, p_dove text, p_stack text, p_pagina text, p_ver text, p_ua text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare g date := (now() at time zone 'Europe/Rome')::date; m text; d text; v text; f text; me uuid := auth.uid();
+begin
+  m := left(coalesce(nullif(btrim(p_msg), ''), '?'), 300);
+  d := left(coalesce(p_dove, ''), 200);
+  v := left(coalesce(p_ver, ''), 20);
+  f := md5(m || '|' || d || '|' || v);
+  update public.world_errori set n = least(n + 1, 1000000), ultimo = now(),
+      utenti = utenti + case when me is not null and ultimo_uid is distinct from me then 1 else 0 end,
+      ultimo_uid = coalesce(me, ultimo_uid)
+    where giorno = g and firma = f;
+  if found then return true; end if;
+  if (select count(*) from public.world_errori where giorno = g) >= 3000 then return false; end if;
+  insert into public.world_errori(giorno, firma, msg, dove, stack, pagina, ver, ua, ultimo_uid)
+    values (g, f, m, d, left(coalesce(p_stack, ''), 2000), left(coalesce(p_pagina, ''), 120), v, left(coalesce(p_ua, ''), 200), me)
+    on conflict (giorno, firma) do update set n = public.world_errori.n + 1, ultimo = now();
+  if random() < 0.01 then delete from public.world_errori where giorno < g - 60; end if;
+  return true;
+end $$;
+
+--
 -- Name: world_esplora_dove(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9495,6 +9540,44 @@ CREATE SEQUENCE public.world_dm_id_seq
 ALTER SEQUENCE public.world_dm_id_seq OWNED BY public.world_dm.id;
 
 --
+-- Name: world_errori; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_errori (
+    id bigint NOT NULL,
+    giorno date DEFAULT ((now() AT TIME ZONE 'Europe/Rome'::text))::date NOT NULL,
+    firma text NOT NULL,
+    msg text NOT NULL,
+    dove text,
+    stack text,
+    pagina text,
+    ver text,
+    ua text,
+    n integer DEFAULT 1 NOT NULL,
+    utenti integer DEFAULT 1 NOT NULL,
+    ultimo_uid uuid,
+    primo timestamp with time zone DEFAULT now() NOT NULL,
+    ultimo timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: world_errori_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.world_errori_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: world_errori_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.world_errori_id_seq OWNED BY public.world_errori.id;
+
+--
 -- Name: world_esplora; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -10397,6 +10480,12 @@ ALTER TABLE ONLY public.world_difar ALTER COLUMN id SET DEFAULT nextval('public.
 ALTER TABLE ONLY public.world_dm ALTER COLUMN id SET DEFAULT nextval('public.world_dm_id_seq'::regclass);
 
 --
+-- Name: world_errori id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_errori ALTER COLUMN id SET DEFAULT nextval('public.world_errori_id_seq'::regclass);
+
+--
 -- Name: world_eventi id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -10837,6 +10926,20 @@ ALTER TABLE ONLY public.world_dm
     ADD CONSTRAINT world_dm_pkey PRIMARY KEY (id);
 
 --
+-- Name: world_errori world_errori_giorno_firma_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_errori
+    ADD CONSTRAINT world_errori_giorno_firma_key UNIQUE (giorno, firma);
+
+--
+-- Name: world_errori world_errori_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_errori
+    ADD CONSTRAINT world_errori_pkey PRIMARY KEY (id);
+
+--
 -- Name: world_esplora world_esplora_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11268,6 +11371,12 @@ CREATE INDEX world_dm_pair ON public.world_dm USING btree (LEAST(from_u, to_u), 
 --
 
 CREATE INDEX world_dm_to ON public.world_dm USING btree (to_u, read);
+
+--
+-- Name: world_errori_giorno; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX world_errori_giorno ON public.world_errori USING btree (giorno DESC);
 
 --
 -- Name: world_eventi_attivi; Type: INDEX; Schema: public; Owner: -
@@ -12695,6 +12804,12 @@ ALTER TABLE public.world_difar ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.world_dm ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: world_errori; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_errori ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: world_esplora; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -12971,6 +13086,13 @@ CREATE POLICY ww_sel ON public.world_wallet FOR SELECT USING ((user_id = auth.ui
 GRANT USAGE ON SCHEMA public TO anon;
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT USAGE ON SCHEMA public TO service_role;
+
+--
+-- Name: FUNCTION admin_errori(p_giorni integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_errori(p_giorni integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_errori(p_giorni integer) TO authenticated;
 
 --
 -- Name: FUNCTION admin_link_sponsor(p_sponsor uuid, p_email text); Type: ACL; Schema: public; Owner: -
@@ -14257,6 +14379,14 @@ GRANT ALL ON FUNCTION public.world_edificio_info(p_bid text, p_lat double precis
 
 REVOKE ALL ON FUNCTION public.world_energia_compra(p_n integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.world_energia_compra(p_n integer) TO authenticated;
+
+--
+-- Name: FUNCTION world_errore(p_msg text, p_dove text, p_stack text, p_pagina text, p_ver text, p_ua text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_errore(p_msg text, p_dove text, p_stack text, p_pagina text, p_ver text, p_ua text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_errore(p_msg text, p_dove text, p_stack text, p_pagina text, p_ver text, p_ua text) TO anon;
+GRANT ALL ON FUNCTION public.world_errore(p_msg text, p_dove text, p_stack text, p_pagina text, p_ver text, p_ua text) TO authenticated;
 
 --
 -- Name: FUNCTION world_esplora_dove(); Type: ACL; Schema: public; Owner: -
