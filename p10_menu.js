@@ -18,8 +18,6 @@ function topbar(){
   document.querySelector('[data-gohome]').onclick=()=>go('home');
   /* il vecchio menu a tendina (pulsante nascosto dallo stile) è stato tolto nella Fase 4e: il menu è ☰ (p28) */
 }
-function tapOn(el,fn){if(!el)return;let last=0;const h=e=>{const now=Date.now();if(now-last<450)return;last=now;if(e.type==='touchend')e.preventDefault();fn(e);};
-  el.addEventListener('touchend',h,{passive:false});el.addEventListener('click',h);}
 function loginSheet(mode){
   mode=mode||'login';
   openSheet(mode==='login'?'Accedi':'Crea il tuo account',`

@@ -208,7 +208,6 @@ zEvery(()=>{if(GM.on)gmMondoLoad();},20000,'gioco-mondo');
 const GM_MZV={piedi:6,bici:9,moto:14,auto:18,fuori:16,furgone:15};
 function gmMz(){const m=(typeof MZU!=='undefined'&&MZU)||'piedi';return GM_MZV[m]?m:'piedi';}
 function gmVel(){return GM_MZV[gmMz()];}
-function gmMzIc(){return(typeof MZ!=='undefined'&&MZ[gmMz()]&&MZ[gmMz()][0])||'🚶';}
 async function gmArrivato(){await gmAvSync(true);const g=GM.goal;if(!g||!GM.av)return;GM.goal=null;
   if(trM(GM.av.lat,GM.av.lon,g.z.lat,g.z.lon)>50){toast('Non sono arrivato abbastanza vicino: tocca di nuovo lo zombie');return;}
   try{sfx&&sfx('boom');}catch(e){}arnParti(g.z,'esplora',g.diff||'equilibrato',document.createElement('button'));}
