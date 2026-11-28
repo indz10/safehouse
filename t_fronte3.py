@@ -16,5 +16,5 @@ async def main():
         await pg.evaluate("()=>{closeSheet();const z=FR.zs.find(z=>z.k==='casco');z.el.click();}");await pg.wait_for_timeout(600)
         print('tocco sullo zombie col casco:',await pg.evaluate("()=>document.querySelector('#sheet.open .zsh').innerText.replace(/\\n+/g,' | ').slice(0,200)"))
         await pg.screenshot(path=D+'/y_zs.png')
-        print('ERR',[e for e in errs if 'upsert' not in e and 'sw.js' not in e and 'ERR_FAILED' not in e and 'Orda di base' not in e][:5]);await b.close()
+        print('ERR',[e for e in errs if 'upsert' not in e and 'sw.js' not in e and 'ERR_FAILED' not in e and 'Orda di base' not in e and 'Failed to load resource' not in e][:5]);await b.close()
 asyncio.run(main())

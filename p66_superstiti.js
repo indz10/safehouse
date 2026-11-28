@@ -104,8 +104,7 @@ async function playerSheet(uid){await playerSheetBase(uid);
     c.querySelector('.plhead').insertAdjacentHTML('afterend',mzRigaHTML(p));}catch(e){}})();
   /* ⭐ preferito anche se non è alleato (p72, migrazione 010) */
   await (async()=>{try{if(typeof trFavDecorate==='function')await trFavDecorate(uid);}catch(e){}})();
-  /* 🏢 vicino di condominio: Rompi / Fai pace (p77, migrazione 013) */
-  await (async()=>{try{if(typeof cdPlayer==='function')await cdPlayer(uid);}catch(e){}})();}
+}
 /* pagina Superstiti: base (p26) + Piazza (p27) + Rivali (p36) + "Alleati" (p48) */
 function renderSocial(){renderSocialBase();
   (()=>{try{const seg=app.querySelector('.sseg');if(seg&&!seg.querySelector('[data-st=piazza]')){
