@@ -1,4 +1,5 @@
 FUNZIONI
+admin_errori(integer) dc055a4e9c
 admin_link_sponsor(uuid, text) 0ab6ecc149
 admin_sponsor_accounts(uuid) d16a2a25d3
 admin_sponsor_set(uuid, text, text) feb687dca0
@@ -293,6 +294,7 @@ world_dm_threads() 3560c66838
 world_earn(text) 6f25c35070
 world_edificio_info(text, double precision, double precision) 4f6d4fba96
 world_energia_compra(integer) b4c89976d1
+world_errore(text, text, text, text, text, text) 48a398a86d
 world_esplora_dove() bd72edfb12
 world_esplora_muovi(double precision, double precision, boolean) 101bb536ad
 world_eventi_qui(double precision, double precision) ffcc629650
@@ -456,6 +458,7 @@ world_curses 203cd63e
 world_defs edfd7ca0
 world_difar 67ea58b4
 world_dm 42f21988
+world_errori 9f15368e
 world_esplora de301b1b
 world_eventi ca175234
 world_eventi_azioni c757a3af
