@@ -23,7 +23,7 @@ async def main():
                 return await t_terr.route(r)
             await pg.route('**/*',lenta);await pg.add_init_script(path=D+'/sb_mock.js');await pg.add_init_script(path=D+'/ml_stub.js');await pg.add_init_script('window.__noHello=1')
             await pg.goto('file://'+A+'/app.html',wait_until='load')
-            await pg.wait_for_function("()=>document.querySelector('#app .hscene, #app .page')",timeout=20000)
+            await pg.wait_for_function("()=>document.querySelector('#app .hscene, #app .page, #app .ophomep')",timeout=20000)
             t=await pg.evaluate("()=>{const n=performance.getEntriesByType('navigation')[0];const p=performance.getEntriesByName('first-contentful-paint')[0];return [Math.round(n.domContentLoadedEventEnd),Math.round(n.loadEventEnd),p?Math.round(p.startTime):null,Math.round(performance.now())]}")
             m={x['name']:x['value'] for x in (await cdp.send('Performance.getMetrics'))['metrics']}
             R.append((t[0],t[2] or 0,round(m.get('ScriptDuration',0)*1000)))
