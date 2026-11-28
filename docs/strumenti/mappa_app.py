@@ -7,7 +7,7 @@ from playwright.async_api import async_playwright
 import t_terr
 OUT=sys.argv[1] if len(sys.argv)>1 else '.'
 SETUP="""async()=>{SB=__mockSB;S.user={id:'me',nick:'ale'};S.pubOk=true;zSyncProfile.asked=1;S.geo={lat:45.3255,lon:10.6582,acc:10,addr:'Via Roma 10, Volta Mantovana',src:'gps'};
- S.zone=await analyzeZone('A');await rmFetch('A');S.answers={...SAMPLE};S.result=computeScore(S.answers,S.zone);G.tourAsked=1;G.tourDone=1;G.howSeen=1;
+ S.zone=await analyzeZone('A');await rmFetch('A');S.answers={...SAMPLE};S.result=computeScore(S.answers,S.zone);G.tourAsked=1;G.tourDone=1;G.howSeen=1;localStorage.setItem('zsh_sup_intro','1');
  __W.b['B1']={owner:'me',lat:45.3262,lon:10.6600,level:2,paid:320};try{await wMine(true);}catch(e){}}"""
 FUNZ=r"""()=>{const vis=e=>{const r=e.getBoundingClientRect();const st=getComputedStyle(e);return r.width>4&&r.height>4&&st.visibility!=='hidden'&&st.display!=='none'&&!e.closest('[hidden]');};
  const top=document.getElementById('lente')||document.querySelector('#bvpage .bvcard,#bvnot .bvcard')||((document.getElementById('zmenu')&&vis(document.getElementById('zmenu')))?document.getElementById('zmenu'):null)||document.querySelector('#sheet.open .card, #sheet.open')||document.getElementById('fumetto')||document.querySelector('#app');
@@ -18,13 +18,26 @@ FUNZ=r"""()=>{const vis=e=>{const r=e.getBoundingClientRect();const st=getComput
    const t=e.getAttribute('aria-label')||e.innerText||e.textContent;if(/^[✕×x]$/.test((t||'').trim()))return;add(t);});
  if(top.id!=='lente'&&top.id!=='zmenu'&&top.matches&&top.matches('#app')){/* barra in alto e in basso: uguali ovunque, le salto */}
  return out.slice(0,22);}"""
-RESET="()=>{try{lenteClose()}catch(e){};document.querySelectorAll('#fumetto,.otour,#bvpage,#bvnot').forEach(e=>e.remove());try{zmClose()}catch(e){};window.SHEET_BACK=null;closeSheet();}"
+RESET="()=>{try{lenteClose()}catch(e){};try{if(typeof gmClose==='function')gmClose()}catch(e){};try{if(typeof assClose==='function')assClose()}catch(e){};try{if(typeof arnChiudi==='function'&&document.querySelector('#arena.on'))arnChiudi()}catch(e){};document.querySelectorAll('#fumetto,.otour,#bvpage,#bvnot').forEach(e=>e.remove());try{zmClose()}catch(e){};window.SHEET_BACK=null;closeSheet();}"
 # (sezione, titolo, cosa c'è, js da eseguire, attesa ms)
 P=[
- ('Barra in basso','🏠 Casa (homepage)','La prima schermata: la tua casa, l’orda di oggi, i pulsanti principali.',"()=>go('home')",1800),
- ('Barra in basso','🗺️ Mappa','La mappa a fumetto con case, attività, presidi; pulsanti Cerca, Presidi, Lente, 3D.',"()=>{S.zv='mondo';go('mappa')}",3500),
- ('Barra in basso','🧟 Orda','La scheda dell’orda: fronte, difesa, prossima orda, premi.',"()=>go('orda')",2200),
- ('Barra in basso','👥 Superstiti','Gli altri giocatori: vicini, alleati, classifica, chat.',"()=>go('social')",2200),
+ ('Barra in basso','🗺️ Mappa (Mondo)','La mappa del mondo: case, presidi, zombie, eventi, scorte in alto, carta ADESSO in basso.',"()=>{S.zv='mondo';go('mappa')}",3500),
+ ('Barra in basso','🎮 Gioco','La mappa del gioco in 3D col superstite: zombie, casse, presidi, tasti a lato.',"()=>gmOpen()",4500),
+ ('Barra in basso','🧑 Superstite','I riquadri del superstite: sviluppi, missioni, mezzi, spedizioni, gemme, bottega.',"()=>sbGo('sup')",1500),
+ ('Barra in basso','🏠 Casa','La tua orda e le tue case: superstite in cima, attacchi, difese, stato delle case.',"()=>go('orda')",2500),
+ ('Barra in basso','👥 Amici','Richieste, messaggi, alleanze, alleati sulla mappa, inviti.',"()=>sbGo('amici')",1500),
+ ('Gioco','🧟 Zombie qui intorno','Gli zombie e le casse vicini: tocca una riga per combattere o mandare il superstite.',"()=>zmRadarSheet()",2000),
+ ('Gioco','⏳ Missioni','Tutto quello che è in corso (cantieri, sviluppi, spedizioni, viaggi) con 💎 per finire subito.',"()=>misSheet()",1800),
+ ('Gioco','🎖️ Pista della settimana','Le piastrine e le tappe con i premi da riscattare.',"()=>pistaSheet()",1800),
+ ('Gioco','📖 Zombipedia','Tutti i tipi di zombie, visti e mancanti.',"()=>zmPedia()",1800),
+ ('Gioco','👹 Boss della settimana','Vita del boss, classifica, alleati di oggi, Attacca.',"()=>bossSheet()",1800),
+ ('Gioco','🧟 Assedio a livelli','La strada dei livelli del minigioco Assedio.',"()=>assOpen()",2000),
+ ('Gioco','🐕 Guardiano di una casa','Prima di comprare: batti il guardiano nel picchiaduro.',"()=>guardSheet({guardiano:{ic:'🐕',nome:'Cane rabbioso'},target:'b:W9'},'world_buy',{p_bid:'W9',p_lat:45.327,p_lon:10.661})",1200),
+ ('Superstite','🎖️ Il mio superstite','Statistiche, sviluppi a tempo, grado, abilità.',"()=>supSheet()",2000),
+ ('Superstite','🎒 Spedizioni','I posti veri dove mandare il superstite, col costo del viaggio.',"()=>supSheet('sped')",2500),
+ ('Superstite','🚗 Mezzi','I mezzi del superstite: piedi, bici, moto, auto, fuoristrada, furgone.',"()=>supSheet('mezzi')",2000),
+ ('Superstite','💎 Gemme','Saldo, come si guadagnano, a cosa servono, cambio.',"()=>gemSheet()",1800),
+ ('Superstite','🛒 Bottega','Cosa si compra e il 🔄 Cambio libero delle scorte.',"()=>shopSheet(0)",1500),
  ('Le tue case','🏠 Le mie case','Elenco: in cima ❤️ la casa dove abiti, poi quelle comprate.',"()=>casasSheet()",1500),
  ('Le tue case','❤️ Pagina della casa vera','La casa a fumetto, difese, zombie, valutazione e piano d’azione.',"async()=>{const h=myHouses().find(x=>x.home);await houseSheet(h);}",3000),
  ('Le tue case','🔑 Pagina di una casa comprata','Una casa comprata nel mondo: livello, difese, tenuta.',"async()=>{const h=myHouses().find(x=>!x.home);if(h)await houseSheet(h);}",3000),
@@ -51,7 +64,6 @@ P=[
  ('Inviti e app','📲 Installa l’app','I passi per installare l’app sul telefono (Android, iPhone, WhatsApp).',"()=>zInstallSheet()",1200),
  ('Menu ☰','☰ Menu','Tutte le voci del menu.',"()=>zmOpen()",900),
  ('Menu ☰','📅 Oggi','Ora, meteo vero e calendario delle orde.',"()=>oggiSheet()",2500),
- ('Menu ☰','💎 Bottega','Cosa si compra con i Mattoni.',"()=>shopSheet(0)",1200),
  ('Menu ☰','🔔 Notifiche delle orde','Accendere le notifiche sul telefono.',"()=>pushSheet()",1500),
  ('Menu ☰','📻 Radio Operatore','La chat con l’operatore radio (consigli sulla casa).',"()=>go('radio')",1800),
  ('Menu ☰','📖 Come si gioca','Le istruzioni del gioco.',"()=>zmDo('rules')",1500),

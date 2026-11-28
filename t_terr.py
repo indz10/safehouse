@@ -94,5 +94,5 @@ async def main():
         await pg.evaluate("()=>{closeSheet();go('orda')}");await pg.wait_for_timeout(1500)
         print('vera' , await pg.evaluate("()=>HTYPES.vera&&[HTYPES.vera.name,HTYPES.vera.zl,G.type]"))
         print('orda',await pg.evaluate("()=>[...document.querySelectorAll('#app .page > .panel')].map(e=>e.className.replace('panel ',''))"))
-        print('ERR',[e for e in errs if 'Failed to load resource' not in e][:8]);await b.close()
+        print('ERR',[e for e in errs if 'Failed to load resource' not in e and 'sw.js' not in e][:8]);await b.close()
 if __name__=='__main__': asyncio.run(main())
