@@ -205,4 +205,5 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 | 76 | fatta #121 (migrazione 060) | — | 🐞 raccoglitore degli errori dei telefoni veri (al posto di Sentry): tabella `world_errori`, riquadro in admin.html con "Copia per Claude" |
 | 77 | fatta #122 (migrazione 061) | — | correzioni: "Le mie case" e "Home page", vendita aggiornata ovunque, Assedio con conferma, punti abilità scalati subito, l'orda non toglie provviste |
 | 78 | fatta #123 (nessun SQL) | — | ‹ Indietro tra le schede e dopo Gioco/Assedio/Lente, pulsanti in attesa senza doppi invii, zombie dal GPS con avviso "Apri la Lente", notifiche raggruppate |
-| 79 | in revisione (migrazione 062) | — | 🏢 condominio a griglia (appartamenti da 100 m², 3 piani se non si sa), vicini non più alleati per forza e attaccabili, difese comuni solo disegnate |
+| 79 | fatta #124 (migrazione 062) | — | 🏢 condominio a griglia (appartamenti da 100 m², 3 piani se non si sa), vicini non più alleati per forza e attaccabili, difese comuni solo disegnate |
+| 79b | in revisione (migrazione 063) | — | griglia sempre visibile: condominio riconosciuto anche dalla mappa (appartamenti o 4+ piani) e griglia anche sui palazzi liberi |

@@ -58,7 +58,8 @@ const W_ST={free:['🟢','Casa libera','#bfe8c9'],owned:['🟡','Casa di un altr
 async function wSheetBase(bid,lat,lon){openSheet('🌍 Edificio del mondo','<p><span class="spin"></span> Controllo l’edificio…</p>',()=>{});let q;
   try{q=await wRpc('world_quote',{p_bid:bid,p_lat:lat,p_lon:lon});}catch(e){openSheet('🌍 Edificio del mondo',`<p class="notice">${esc(e.message)}</p>`);return;}
   const st=W_ST[q.status]||W_ST.free;const lv=`<span class="tag">livello ${q.level}</span>`;let act='';
-  if(q.status==='free')act=`<div class="wbuy"><div><b>Prezzo</b><span>🧱 ${wNum(q.price)}</span></div><div><b>I tuoi Mattoni</b><span>🧱 ${wNum(q.mattoni)}</span></div><div><b>Distanza</b><span>${q.dist_km} km / ${q.radius_km>=20000?'∞':q.radius_km+' km'}</span></div><div><b>Case</b><span>${q.owned}/${q.max}</span></div></div>
+  if(q.condo&&q.griglia&&['free','npc','owned','home'].includes(q.status))act=wAppHTML(q);
+  else if(q.status==='free')act=`<div class="wbuy"><div><b>Prezzo</b><span>🧱 ${wNum(q.price)}</span></div><div><b>I tuoi Mattoni</b><span>🧱 ${wNum(q.mattoni)}</span></div><div><b>Distanza</b><span>${q.dist_km} km / ${q.radius_km>=20000?'∞':q.radius_km+' km'}</span></div><div><b>Case</b><span>${q.owned}/${q.max}</span></div></div>
      ${q.can?`<button class="btn wide" data-wbuy>Compra questa casa · 🧱 ${wNum(q.price)}</button>`:`<p class="notice">${esc(q.why)}</p>`}
      <p class="muted" style="font-size:12.5px;margin-top:8px">Se un giorno l’abitante vero si iscrive, la casa passa a lui e tu ricevi tutto indietro più un bonus.</p>`;
   else if(q.status==='mine')act=`<p style="font-weight:400">Valore: <b>🧱 ${wNum(q.value)}</b> · rende <b>🧱 ${5+5*q.level}</b> al giorno.</p><div class="row" style="gap:8px;flex-wrap:wrap">${q.level<5?`<button class="btn" data-wup>Potenzia · 🧱 ${wNum(q.up_cost)}</button>`:''}<button class="btn ghost small" data-wsell>Vendi (70%: 🧱 ${wNum(Math.floor(q.value*.7))})</button></div>`;
