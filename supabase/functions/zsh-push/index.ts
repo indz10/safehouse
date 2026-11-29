@@ -209,7 +209,7 @@ async function feedFor(L: any[]): Promise<number> {
     // segna subito come avvisate, così il giro dei 10 minuti e la chiamata del database non mandano due volte
     await sb.from("push_subs").update({ last_feed: f[0].created_at }).eq("endpoint", s.endpoint);
     // Fase 78: novità dello stesso tipo raggruppate in una notifica sola ("e altre N simili"), al massimo 3 gruppi;
-    // il tag è per tipo (per i messaggi, per chi scrive): sul telefono la nuova prende il posto della vecchia dello stesso tipo
+    // 79d: il tag torna unico per ogni notifica (con lo stesso tag il telefono sostituiva la vecchia senza suonare né mostrarla)
     // deno-lint-ignore no-explicit-any
     const gruppi: { k: string; L: any[] }[] = [];
     for (const x of f) { const k = x.kind === "dm" ? "dm-" + (x.actor || "") : x.kind; const g = gruppi.find((y) => y.k === k); if (g) g.L.push(x); else gruppi.push({ k, L: [x] }); }
@@ -222,7 +222,7 @@ async function feedFor(L: any[]): Promise<number> {
       // chi ha fatto l'azione: se la notifica non porta già in un posto preciso, apre la sua scheda (pl=)
       if (x.actor && x.actor !== s.user_id && m.url && !/[?&](dm|pl|attacchi|casse|lente|evt|boss|sfida|reg|sup|req|alz|case)=/.test(m.url)) m.url += (m.url.includes("?") ? "&" : "?") + "pl=" + x.actor;
       const more = (simili ? ` (e altre ${simili} simili)` : "") + (i === show.length - 1 && resto ? ` (+${resto} novità)` : "");
-      sent += await sendTo(s, { title: m.title, body: m.body + more, url: m.url, tag: "zsh-" + show[i].k });
+      sent += await sendTo(s, { title: m.title, body: m.body + more, url: m.url, tag: "zsh-" + show[i].k + "-" + x.id });
     }
   }
   return sent;
