@@ -4737,7 +4737,7 @@ begin
     if not found then return json_build_object('ok',false,'msg','Mattoni insufficienti'); end if;
     insert into public.world_buildings(building_id, lat, lon, owner, paid, bought_at) values (got, p_lat, p_lon, me, price, now());
     insert into public.world_log(user_id, delta, reason, ref, seen) values (me, -price, 'Appartamento comprato', got, true);
-    return json_build_object('ok',true,'msg','Appartamento comprato: siete vicini e alleati','price',price,'appart',true,'bid',got);
+    return json_build_object('ok',true,'msg','Appartamento comprato: ora hai casa anche in questo condominio','price',price,'appart',true,'bid',got);
   end if;
   insert into public.world_buildings(building_id, lat, lon) values (p_bid, p_lat, p_lon) on conflict (building_id) do nothing;
   update public.world_buildings set owner = me, paid = price, bought_at = now()
@@ -7142,7 +7142,7 @@ begin
       select count(distinct coalesce(nullif(lower(btrim(x.unit)), ''), x.user_id::text)) into nab from public.world_homes x
        where x.status in ('home','pending') and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025);
       celle := (select coalesce(json_agg(c order by c.o), '[]'::json) from (
-          select 0 as o, 'abita' as t, case when public.w_home_known(me, x.user_id) then public.w_nick(x.user_id) end as nick, x.user_id = me as mio, x.unit
+          select 0 as o, 'abita' as t, case when public.w_home_known(me, x.user_id) then public.w_nick(x.user_id) end as nick, x.user_id = me as mio, case when x.user_id = me then x.unit end as unit
             from public.world_homes x where x.status in ('home','pending') and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025)
           union all
           select 1, 'comprato', public.w_nick(a.owner), a.owner = me, null from public.w_appart(base) a) c);
