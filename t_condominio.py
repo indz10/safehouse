@@ -31,6 +31,12 @@ async def main():
         print('comprato:',await pg.evaluate("()=>!!window.__QBUY"))
         await pg.evaluate("async()=>{closeSheet();window.__QAPP={status:'free',appart:false,celle:[],abitanti:0,appart_n:0,griglia:{n:15,piani:5,area:300,stima:false}};await wSheetBase('w77',45.12,9.12)}");await pg.wait_for_timeout(4500)
         print('griglia su condominio libero:',await pg.evaluate("()=>[document.querySelectorAll('#sheet.open .cg.libero').length,!!document.querySelector('#sheet.open button.btn[data-wbuy]')]"));await pg.evaluate("()=>{window.__QAPP=null}")
+        # 79c: casa abitata da un altro in un condominio → griglia sotto gli abitanti; palazzo non riconosciuto → "È un condominio?"
+        await pg.evaluate("async()=>{closeSheet();window.__QAPP={status:'home',residents:[{user_id:'u5',nick:'alereme',status:'home',ally:true}],appart:true,can:true};await wSheet('w88',45.13,9.13)}");await pg.wait_for_timeout(5000)
+        print('griglia nella casa abitata:',await pg.evaluate("()=>[!!document.querySelector('#sheet.open .abhero'),document.querySelectorAll('#sheet.open .cg').length,!!document.querySelector('#sheet.open button[data-wbuy]')]"))
+        await pg.evaluate("async()=>{closeSheet();window.__QAPP={status:'free',condo:false,appart:false,griglia:null,celle:[]};await wSheet('w99',45.14,9.14)}");await pg.wait_for_timeout(5000)
+        await pg.evaluate("()=>{window.confirm=()=>true;document.querySelector('#sheet.open [data-cvsegn]').click()}");await pg.wait_for_timeout(1200)
+        print('segnala condominio:',await pg.evaluate("()=>!!window.__SEGN&&window.__SEGN.p_bid"));await pg.evaluate("()=>{window.__QAPP=null}")
         await pg.evaluate("()=>{closeSheet();go('valuta');S.step=2;S.chapter=CHAPTERS.findIndex(c=>c.id==='str');S.answers.tipo='apt_12';renderValuta();vDomande()}");await pg.wait_for_timeout(1200)
         print('campo interno nella valutazione:',await pg.evaluate("()=>!!document.querySelector('#vv .cvbox #cvU')"))
         await pg.fill('#cvU','B 7');await pg.evaluate("async()=>{localStorage.removeItem('zsh_cv_'+S.user.id);__W.hk={kind:'casa',kind_set:false};await cvSync()}")

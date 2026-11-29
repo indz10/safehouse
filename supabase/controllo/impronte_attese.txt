@@ -58,6 +58,7 @@ w_canon(text, double precision, double precision) b67f4cc0ce
 w_cantieri_tick() e447d868b7
 w_casa_extra(text, text) 1f047544fb
 w_casa_manca_tick() 395b46963e
+w_casa_singola(text, double precision, double precision) 97a9d42ed4
 w_casa_vicina_km(uuid, double precision, double precision) 7f2effcf89
 w_cella(double precision, double precision) 0c5f11f705
 w_cleanup() ce8e6152f0
@@ -66,7 +67,7 @@ w_comb_bonus(uuid) e80811b919
 w_combat(numeric, numeric, text) a389802577
 w_condo_admin(text) af12b59522
 w_condo_bonus(uuid) 933c01eebe
-w_condo_edif(text, double precision, double precision) 74d8899097
+w_condo_edif(text, double precision, double precision) 64f96892c5
 w_condo_griglia(text, double precision, double precision) 643dc9352e
 w_condo_key(uuid) 894c2d1dc3
 w_condo_vicini(uuid, uuid) 3be2525b23
@@ -99,6 +100,7 @@ w_gemme_add(uuid, integer, text, text, text, boolean) 6802d03906
 w_gemme_costo(timestamp with time zone) 018e7d7ac9
 w_gemme_livello(uuid, integer, integer) c330059f24
 w_gemme_pagato(bigint, text) c584e5c9e1
+w_geo_area(jsonb) 772e56c77c
 w_gioco_cfg() 4e18a79962
 w_gioco_gemme(uuid, integer, text, text, text) eb6900db3b
 w_gioco_oggi(uuid) 975e12d030
@@ -279,6 +281,7 @@ world_condo_break(uuid) a4ab7b46f4
 world_condo_give(text, integer) 4e869d6f22
 world_condo_info() 8911c9ba1c
 world_condo_peace(uuid) 388d9d7b53
+world_condo_segnala(text, double precision, double precision) 4ca01c4395
 world_consigli() 4d91cb3c39
 world_coresidents() f6b396fcc0
 world_def_restaura(text, text) 1007b3f4dc
