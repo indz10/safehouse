@@ -208,4 +208,5 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 | 79 | fatta #124 (migrazione 062) | — | 🏢 condominio a griglia (appartamenti da 100 m², 3 piani se non si sa), vicini non più alleati per forza e attaccabili, difese comuni solo disegnate |
 | 79b | ✅ (migrazione 063) | — | griglia sempre visibile: condominio riconosciuto anche dalla mappa (appartamenti o 4+ piani) e griglia anche sui palazzi liberi |
 | 79c | ✅ (migrazione 064) | — | condomini dei paesi (2–3 piani, pianta ≥ 200 m²), "🏢 È un condominio?" e griglia anche nella casa abitata da un altro |
-| 79d | in revisione | — | notifiche: etichetta unica e `renotify` (prima la nuova sostituiva la vecchia in silenzio); controllo dei condomini `003_condomini.sql` |
+| 79d | ✅ | — | notifiche: etichetta unica e `renotify` (prima la nuova sostituiva la vecchia in silenzio); controllo dei condomini `003_condomini.sql` |
+| 80 | in revisione (migrazione 065) | — | 🧑‍🤝‍🧑 squadra di compagni: superstiti salvati, letti, cibo, difesa, attacco, feriti |

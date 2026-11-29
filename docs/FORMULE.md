@@ -237,3 +237,12 @@ Pista della settimana (`world_pista`, settimana ISO, `world_pista_riscatta`): 50
 - Casa vera: mai conquistata (solo bottino e danni).
 - Bottino d'alleanza: quota di ciascuno = bottino × c / Σc (arrotondata in giù), i resti al primo della squadra.
 - `w_are_allies` / `w_allies_of`: solo `world_allies` accettate, stessa alleanza a gruppi, coinquilini (niente più inviti e aiuti degli ultimi 30 giorni). `world_ally_rompi(utente)` cancella l'alleanza a due; dalla 059 rifiuta se avete casa nello stesso palazzo. Coinquilini (`w_coinq`, dalla 062): solo chi vive nella stessa casa (stesso `building_id`, o case singole entro 25 m); i vicini di condominio no. Appartamenti: stesso prezzo di una casa (`w_price2`); quanti ce ne stanno = `w_condo_griglia`: superficie della forma salvata × piani (3 se non si sa) ÷ 100 m², tra 2 e 120 (6 se la forma non c'è); si compra finché abitanti + comprati < n.
+
+## 🧑‍🤝‍🧑 Squadra di compagni (Fase 80, migrazione 065 — regole in `w_squadra_cfg`)
+- Un compagno arriva per ogni superstite salvato in un evento 🚑 (`w_tr_salvato` → `w_compagno_nuovo`).
+- Forza di un compagno (`w_comp_forza`) = 2 + ⌊grado del superstite ÷ 5⌋, uguale in attacco e in difesa; con fame (`fame > 0`) vale metà.
+- **Difesa**: `w_squadra_pts(casa)` = somma delle forze di chi dorme in quella casa, non ferito e non fuori con un attacco; è dentro `w_casa_extra` (campo `extra` di `w_threats_of`, quindi orde, `w_forza_dif` e app).
+- **Letti**: 4 per casa vera o casa/appartamento comprato (`w_case_letti`); chi non ha letto non conta.
+- **Cibo**: 🥫 1 al giorno a testa (`w_squadra_sistema`, ogni notte con `zsh-squadra` e all'apertura della squadra); chi non mangia ha `fame + 1`, a 3 uno se ne va.
+- **Attacco**: `world_squadra_porta(n)` (vale 30 min) → alla partenza (`w_tr_att_squadra`, prima dell'inserimento in `world_attacchi`, solo `kind` 'pvp') 🥫 1 a testa e forza dell'attacco + somma delle loro forze; tornano a fine attacco.
+- **Feriti**: chi perde l'attacco (attaccante con esito 0, vittima con esito > 0) o la casa sfondata dall'orda (`world_orde_esiti.case_cadute`): ⌈10% del gruppo⌉ (almeno 1) feriti per 24 ore (`w_squadra_feriti`).
