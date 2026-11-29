@@ -2286,7 +2286,7 @@ begin
         resta := null;
       end if;
     end loop;
-    loot := public.w_bottino(u, emax);   -- le scorte perse con l'orda spariscono
+    loot := jsonb_build_object('legno', 0, 'cibo', 0, 'carb', 0, 'mattoni', 0);   -- 061: l'orda non toglie più le provviste, rompe solo case e difese
     insert into public.world_orde_esiti(slot_id, user_id, esito, scudo, loot, case_cadute) values (pid, u, emax, sc, loot, cad) on conflict do nothing;
     if emax > 0 then
       perform public.w_feed_add('orda_perdite', u, u, null, null,
@@ -8251,7 +8251,8 @@ begin
   g := public.w_grado(s.xp);
   return json_build_object('ok', true,
     'xp', s.xp, 'grado', g, 'xp_da', public.w_grado_xp(g), 'xp_a', public.w_grado_xp(g + 1),
-    'punti', greatest(0, (g - 1) - (select coalesce(sum(public.w_ab(s.abil, k)), 0) from unnest(array['esploratore','resistenza','combattente','cercatore','mercante']) k)),
+    'punti', greatest(0, (g - 1) - (select coalesce(sum(public.w_ab(s.abil, k)), 0) from unnest(array['esploratore','resistenza','combattente','cercatore','mercante']) k)
+                        - (select count(*) from public.world_sup_lavori l where l.user_id = me and l.tipo = 'abil' and l.stato = 'lavori')),
     'abil', s.abil, 'equip', s.equip,
     'energia', s.energia, 'energia_max', public.w_en_max(s.abil), 'ricarica_min', public.w_en_ric(s.abil),
     'prossima_s', case when s.energia >= public.w_en_max(s.abil) then 0
