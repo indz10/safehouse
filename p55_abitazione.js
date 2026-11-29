@@ -10,7 +10,7 @@ const CD={portone:['🚪','Portone blindato'],cancello:['🔒','Cancello automat
 async function hiLoad(){try{const{data,error}=await SB.rpc('world_house_info');if(error)throw error;return data;}catch(e){return{err:e.message};}}
 function kindSheet(I,after){let k=(I&&I.kind_set&&I.kind)||'casa';const draw=()=>openSheet('🏘️ Che tipo di casa è?',`
   ${Object.entries(HK).map(([id,[ic,n,d]])=>`<button class="hkopt ${k===id?'on':''}" data-hk="${id}"><span>${ic}</span><div><b>${n}</b><small>${d}</small></div></button>`).join('')}
-  ${k==='condominio'?`<label class="fl">Scala e interno<input class="field" id="hkU" maxlength="30" placeholder="per esempio: A 5" value="${esc((I&&I.unit)||'')}"></label><p class="muted" style="font-size:12px">Serve a distinguere la tua casa da quella dei vicini nello stesso palazzo. Le difese comuni del condominio le pagate insieme.</p>`:''}
+  ${k==='condominio'?`<label class="fl">Scala e interno<input class="field" id="hkU" maxlength="30" placeholder="per esempio: A 5" value="${esc((I&&I.unit)||'')}"></label><p class="muted" style="font-size:12px">Serve a distinguere la tua casa da quella dei vicini nello stesso palazzo. Le difese comuni del palazzo si vedono sulla mappa ma non cambiano la difesa delle case.</p>`:''}
   ${k==='casa'?'<p class="muted" style="font-size:12px">Se vivi con altri iscritti (famiglia, coinquilini), dopo invitali con “🏠 Viviamo insieme”: avrete una casa sola con fortificazioni e livello in comune.</p>':''}
   ${k==='residence'?'<p class="muted" style="font-size:12px">Per chi sta in un posto per poco: quando cambi indirizzo la nuova casa è attiva subito, senza aspettare il giorno dopo.</p>':''}
   <button class="btn wide" data-hks>Salva</button>`,card=>{card.querySelectorAll('[data-hk]').forEach(b=>b.onclick=()=>{k=b.dataset.hk;draw();});
@@ -43,7 +43,7 @@ function coopHTML(I){if(!I||I.err)return'';const M=I.members||[];const N=(I.neig
         <div class="pal-porta">🚪</div></div>
       <div class="coop-bar"><span>Difese comuni: bonus a tutte le case del palazzo</span><b>+${C.bonus||0}</b></div>
       <div class="coop-act">${meP?'':'<button class="btn small" data-cpprep>🛡️ Prepara la tua casa (+15)</button>'}${F.filter(f=>!f.me&&f.prep===false).map(f=>`<button class="btn small ghost" data-cpav="${f.user_id}">📣 Avvisa @${esc(f.nick)}</button>`).join('')}</div>
-      <small class="coop-n">Tocca una finestra per la scheda di quella famiglia, 💬 per scriverle. Finestra accesa = famiglia pronta per la prossima orda. Le difese comuni (sotto) si pagano insieme e valgono per tutti.</small></div>`;}
+      <small class="coop-n">Tocca una finestra per la scheda di quella famiglia, 💬 per scriverle. Finestra accesa = famiglia pronta per la prossima orda. Le difese comuni (sotto) si pagano insieme e si vedono sul palazzo: non cambiano la difesa delle case.</small></div>`;}
   return out;}
 function abitHTML(I){if(I===null||(I&&!I.err&&!I.building_id))return`<div class="abclaim"><b>🏠 Casa tua non è ancora registrata nel mondo</b><small>Senza registrarla non vedi coinquilini e condominio, gli altri non ti trovano e le orde non la contano. Succede se l’edificio non è stato riconosciuto (capita spesso nei condomini).</small>
     <button class="btn small" data-abclaim>🏠 Registra la mia casa</button><button class="btn small ghost" data-abclaim="gps">📍 Sono a casa adesso: usa il GPS</button></div>`;
@@ -93,7 +93,7 @@ function casaRegSheet(){const R=S.zone&&S.zone.real;
     <h4 class="hh">Come si fa (basta una volta)</h4>
     <ol class="cregol"><li>${R?'Tocca <b>🏠 Registra la mia casa</b>: uso l’indirizzo della tua valutazione.':'Non hai ancora valutato la casa su questo telefono: usa il GPS qui sotto o rifai la valutazione.'}</li>
       <li>Se non va, <b>vai a casa</b> e tocca <b>📍 Sono a casa adesso</b>: uso il GPS e trovo il palazzo.</li>
-      <li>Domani riapri l’app: la casa si conferma da sola. Nel condominio poi scegli <b>“Che tipo di casa è?” → Condominio</b> e il tuo interno: ognuno ha il suo appartamento e le difese comuni del palazzo.</li></ol>
+      <li>Domani riapri l’app: la casa si conferma da sola. Nel condominio poi scegli <b>“Che tipo di casa è?” → Condominio</b> e il tuo interno: ognuno ha il suo appartamento, che si gioca come una villetta.</li></ol>
     ${R?'<button class="btn wide" data-creg>🏠 Registra la mia casa</button>':''}<button class="btn wide ${R?'ghost':''}" data-creg="gps">📍 Sono a casa adesso</button><button class="btn wide ghost" data-crval>📷 Rifai la valutazione</button>`,c=>{
     c.querySelectorAll('[data-creg]').forEach(x=>x.onclick=async()=>{x.disabled=true;const gps=x.dataset.creg==='gps';
       if(gps){try{await new Promise((ok,ko)=>navigator.geolocation.getCurrentPosition(q=>{S.geo=Object.assign({},S.geo||{},{lat:q.coords.latitude,lon:q.coords.longitude,acc:q.coords.accuracy,src:'gps'});ok();},ko,{enableHighAccuracy:true,timeout:15000}));}catch(e){toast('📍 Posizione non disponibile: permettila nelle impostazioni');x.disabled=false;return;}}

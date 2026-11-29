@@ -204,4 +204,5 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 | 75 | fatta #120 (nessun SQL) | — | 🧹 pulizia: tutte le 114 prove lanciate, tolte 7 prove di pagine che non esistono più, sistemate 4 prove; tolte funzioni e stile non usati e i resti del 😈 Rompi del condominio; mappa dell'app rifatta (51 schermate, barra a 5 tasti, Gioco, Superstite, Gemme) |
 | 76 | fatta #121 (migrazione 060) | — | 🐞 raccoglitore degli errori dei telefoni veri (al posto di Sentry): tabella `world_errori`, riquadro in admin.html con "Copia per Claude" |
 | 77 | fatta #122 (migrazione 061) | — | correzioni: "Le mie case" e "Home page", vendita aggiornata ovunque, Assedio con conferma, punti abilità scalati subito, l'orda non toglie provviste |
-| 78 | in revisione (nessun SQL) | — | ‹ Indietro tra le schede e dopo Gioco/Assedio/Lente, pulsanti in attesa senza doppi invii, zombie dal GPS con avviso "Apri la Lente", notifiche raggruppate |
+| 78 | fatta #123 (nessun SQL) | — | ‹ Indietro tra le schede e dopo Gioco/Assedio/Lente, pulsanti in attesa senza doppi invii, zombie dal GPS con avviso "Apri la Lente", notifiche raggruppate |
+| 79 | in revisione (migrazione 062) | — | 🏢 condominio a griglia (appartamenti da 100 m², 3 piani se non si sa), vicini non più alleati per forza e attaccabili, difese comuni solo disegnate |
