@@ -385,9 +385,7 @@ CREATE FUNCTION public.w_allies_of(p_user uuid) RETURNS SETOF uuid
     select case when x.requester = p_user then x.target else x.requester end as u from public.world_allies x where x.status = 'ok' and (x.requester = p_user or x.target = p_user)
     union select mb.user_id from public.world_alleanze_membri ma join public.world_alleanze_membri mb on mb.alleanza_id = ma.alleanza_id where ma.user_id = p_user
     union select h.user_id from public.world_homes h, public.world_homes me where me.user_id = p_user and h.user_id <> p_user
-      and h.lat between me.lat - 0.0005 and me.lat + 0.0005 and h.lon between me.lon - 0.0007 and me.lon + 0.0007 and public.w_coinq(p_user, h.user_id)
-    union select h.user_id from public.w_basi(p_user) x join public.world_homes h on split_part(h.building_id, '#', 1) = x and h.status in ('home', 'pending')
-    union select b.owner from public.w_basi(p_user) x join public.world_buildings b on split_part(b.building_id, '~', 1) = x where b.owner is not null) t
+      and h.lat between me.lat - 0.0005 and me.lat + 0.0005 and h.lon between me.lon - 0.0007 and me.lon + 0.0007 and public.w_coinq(p_user, h.user_id)) t
   where t.u is not null and t.u <> p_user and not public.w_rift(p_user, t.u); $$;
 
 --
@@ -1255,10 +1253,9 @@ CREATE FUNCTION public.w_coinq(p_a uuid, p_b uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select coalesce(p_a <> p_b and (
-    exists (select 1 from public.world_homes a, public.world_homes b where a.user_id = p_a and b.user_id = p_b
-      and (a.building_id = b.building_id or public.w_km(a.lat,a.lon,b.lat,b.lon) < 0.025))
-    or exists (select 1 from public.w_basi(p_a) x where x in (select public.w_basi(p_b)))), false); $$;
+  select coalesce(p_a <> p_b and exists (select 1 from public.world_homes a, public.world_homes b where a.user_id = p_a and b.user_id = p_b
+    and (a.building_id = b.building_id
+         or (public.w_km(a.lat,a.lon,b.lat,b.lon) < 0.025 and a.kind <> 'condominio' and b.kind <> 'condominio'))), false); $$;
 
 --
 -- Name: w_comb_bonus(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -1301,11 +1298,7 @@ CREATE FUNCTION public.w_condo_admin(p_ckey text) RETURNS uuid
 CREATE FUNCTION public.w_condo_bonus(p_user uuid) RETURNS integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
-    AS $$
-  with k as (select public.w_condo_key(p_user) as ck)
-  select case when exists (select 1 from public.world_condo_gifts g, k where g.ckey = k.ck and g.user_id = p_user and g.created_at > now() - interval '30 days')
-    then (coalesce((select 3 * sum(c.level) from public.world_condo c, k where c.ckey = k.ck), 0)
-          * case when (select public.w_condo_admin(ck) from k) = p_user then 2 else 1 end)::int else 0 end; $$;
+    AS $$ select 0; $$;
 
 --
 -- Name: w_condo_edif(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
@@ -1322,6 +1315,35 @@ CREATE FUNCTION public.w_condo_edif(p_bid text, p_lat double precision, p_lon do
            select to_char(round((coalesce(bb.lat, p_lat) + dy * 0.0001)::numeric, 4), 'FM9990.0000') || '_' || to_char(round((coalesce(bb.lon, p_lon) + dx * 0.0001)::numeric, 4), 'FM9990.0000')
              from generate_series(-2, 2) dy, generate_series(-2, 2) dx
              left join public.world_buildings bb on bb.building_id = p_bid)); $$;
+
+--
+-- Name: w_condo_griglia(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_condo_griglia(p_bid text, p_lat double precision, p_lon double precision) RETURNS json
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare g jsonb; area numeric := 0; piani int := 3; n int; la double precision; lo double precision;
+begin
+  select coalesce(b.lat, p_lat), coalesce(b.lon, p_lon) into la, lo from (select 1) x left join public.world_buildings b on b.building_id = p_bid;
+  la := coalesce(la, p_lat); lo := coalesce(lo, p_lon);
+  select s.val into g from public.world_shapes s
+   where s.kind = 'geo' and s.val ? 'main' and s.k in (
+     select to_char(round((la + dy * 0.00001)::numeric, 5), 'FM9990.00000') || '_' || to_char(round((lo + dx * 0.00001)::numeric, 5), 'FM9990.00000')
+       from generate_series(-3, 3) dy, generate_series(-3, 3) dx)
+   limit 1;
+  if g is not null and jsonb_typeof(g->'main'->'p') = 'array' and jsonb_array_length(g->'main'->'p') >= 3 then
+    -- area con la formula del laccio (punti in metri)
+    select abs(sum((p1->>0)::numeric * (p2->>1)::numeric - (p2->>0)::numeric * (p1->>1)::numeric)) / 2 into area
+      from (select e.v as p1, coalesce(lead(e.v) over (order by e.i), first_value(e.v) over (order by e.i)) as p2
+              from jsonb_array_elements(g->'main'->'p') with ordinality e(v, i)) t;
+    piani := case when coalesce((g->'main'->>'lv')::int, 0) > 0 then least((g->'main'->>'lv')::int, 30) else 3 end;
+  end if;
+  if coalesce(area, 0) >= 30 then n := greatest(2, least(120, floor(area * piani / 100)::int));
+  else n := 6; end if;
+  return json_build_object('n', n, 'piani', piani, 'area', round(coalesce(area, 0)), 'stima', coalesce(area, 0) < 30);
+end $$;
 
 --
 -- Name: w_condo_key(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -4171,7 +4193,7 @@ begin
   if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
   if p_target is null or p_target = me then return json_build_object('ok', false, 'msg', 'Superstite non valido'); end if;
   if public.w_coinq(me, p_target) then
-    return json_build_object('ok', false, 'msg', '🏢 Avete casa nello stesso palazzo: siete alleati per forza e vi difendete insieme'); end if;
+    return json_build_object('ok', false, 'msg', '🏠 Vivete nella stessa casa: siete alleati per forza e vi difendete insieme'); end if;
   delete from public.world_allies where (requester = me and target = p_target) or (requester = p_target and target = me);
   if exists (select 1 from public.world_alleanze_membri ma join public.world_alleanze_membri mb on mb.alleanza_id = ma.alleanza_id where ma.user_id = me and mb.user_id = p_target) then
     return json_build_object('ok', false, 'msg', 'Siete nella stessa alleanza a gruppi: per separarvi uno dei due deve uscire dall’alleanza (☰ → 🛡️ La mia alleanza)'); end if;
@@ -5231,7 +5253,7 @@ CREATE FUNCTION public.world_condo_break(p_user uuid) RETURNS json
     SET search_path TO 'public'
     AS $$
 begin
-  return json_build_object('ok', false, 'msg', '🏢 Nello stesso palazzo si è alleati per forza: si difende insieme');
+  return json_build_object('ok', false, 'msg', '🏢 I vicini di condominio non sono più alleati per forza: se lo siete, usa 💔 Rompi l’alleanza nella sua scheda');
 end $$;
 
 --
@@ -7079,6 +7101,7 @@ CREATE FUNCTION public.world_quote(p_bid text, p_lat double precision, p_lon dou
     AS $$
 declare me uuid := auth.uid(); w public.world_wallet; h public.world_homes; b public.world_buildings; lvl int; nmine int; st text; d double precision; can boolean := false; why text := ''; price int;
   mine_here boolean; other_here boolean; res json; pend boolean; base text; condo boolean := false; app boolean := false; napp int := 0; mio_app boolean := false; app_l json;
+  gr json; nab int := 0; celle json;
 begin
   if position('~' in p_bid) = 0 then p_bid := public.w_canon(p_bid, p_lat, p_lon); end if;
   base := split_part(p_bid, '~', 1);
@@ -7115,11 +7138,19 @@ begin
       select count(*), coalesce(bool_or(a.owner = me), false),
              coalesce(json_agg(json_build_object('nick', public.w_nick(a.owner), 'level', a.level) order by a.bought_at), '[]'::json)
         into napp, mio_app, app_l from public.w_appart(base) a;
+      gr := public.w_condo_griglia(base, p_lat, p_lon);
+      select count(distinct coalesce(nullif(lower(btrim(x.unit)), ''), x.user_id::text)) into nab from public.world_homes x
+       where x.status in ('home','pending') and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025);
+      celle := (select coalesce(json_agg(c order by c.o), '[]'::json) from (
+          select 0 as o, 'abita' as t, case when public.w_home_known(me, x.user_id) then public.w_nick(x.user_id) end as nick, x.user_id = me as mio, x.unit
+            from public.world_homes x where x.status in ('home','pending') and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025)
+          union all
+          select 1, 'comprato', public.w_nick(a.owner), a.owner = me, null from public.w_appart(base) a) c);
       app := not mio_app;
       if app then
         if me is null then why := 'Accedi per comprare';
         elsif h.user_id is null then why := 'Prima registra la tua casa (Valuta)';
-        elsif napp >= 12 then why := 'Il condominio è pieno: 12 appartamenti già comprati';
+        elsif nab + napp >= (gr->>'n')::int then why := format('Il condominio è pieno: tutti i %s appartamenti sono occupati', gr->>'n');
         elsif nmine >= public.w_max(lvl) then why := 'Hai già il massimo di case per il tuo livello: sali di livello';
         elsif coalesce(w.mattoni,0) < price then why := 'Mattoni insufficienti';
         else can := true; end if;
@@ -7138,7 +7169,8 @@ begin
     'value', coalesce(b.paid,0) + coalesce(b.upgrades,0), 'mattoni', coalesce(w.mattoni,0), 'wlevel', lvl,
     'owned', nmine, 'max', public.w_max(lvl), 'radius_km', 20000, 'dist_km', round(coalesce(d,0)::numeric,1),
     'up_cost', 150 * coalesce(b.level,1), 'residents', coalesce(res,'[]'::json),
-    'condo', condo, 'appart', app, 'appart_n', napp, 'appart_mio', mio_app, 'appart_max', 12, 'appartamenti', coalesce(app_l, '[]'::json),
+    'condo', condo, 'appart', app, 'appart_n', napp, 'appart_mio', mio_app, 'appart_max', coalesce((gr->>'n')::int, 12), 'appartamenti', coalesce(app_l, '[]'::json),
+    'griglia', gr, 'abitanti', nab, 'celle', coalesce(celle, '[]'::json),
     'pending', coalesce(pend, exists (select 1 from public.world_homes x where x.status = 'pending' and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025))));
 end $$;
 
@@ -13379,6 +13411,12 @@ REVOKE ALL ON FUNCTION public.w_condo_bonus(p_user uuid) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.w_condo_edif(p_bid text, p_lat double precision, p_lon double precision) FROM PUBLIC;
+
+--
+-- Name: FUNCTION w_condo_griglia(p_bid text, p_lat double precision, p_lon double precision); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_condo_griglia(p_bid text, p_lat double precision, p_lon double precision) FROM PUBLIC;
 
 --
 -- Name: FUNCTION w_condo_key(p_user uuid); Type: ACL; Schema: public; Owner: -

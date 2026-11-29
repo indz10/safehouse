@@ -9,7 +9,7 @@ async function rompiBtn(uid,sempre){try{const c=document.querySelector('#sheet.o
   /* nella scheda del superstite: solo se c'è "🤝 Siete alleati" (lo decide il server con w_are_allies), e il tasto va proprio lì sotto */
   const ok=c.querySelector('.rok2');if(!sempre&&!(ok&&/alleat/i.test(ok.textContent)))return;
   let cq=false;try{const{data}=await SB.rpc('world_coinq',{p_target:uid});cq=data===true;}catch(e){}
-  if(cq){const N='<small class="muted rcoinq" style="display:block;margin-top:6px">🏢 Avete casa nello stesso palazzo: siete alleati per forza e vi difendete insieme.</small>';
+  if(cq){const N='<small class="muted rcoinq" style="display:block;margin-top:6px">🏠 Vivete nella stessa casa: siete alleati per forza e vi difendete insieme.</small>';
     if(ok&&!sempre)ok.insertAdjacentHTML('afterend',N);else (c.querySelector('.sheet-b')||c).insertAdjacentHTML('beforeend',N);return;}
   if(!c.isConnected||c.querySelector('[data-arompi]'))return;
   const B='<button class="btn wide ghost" data-arompi type="button" style="margin-top:8px">💔 Rompi l’alleanza</button>';

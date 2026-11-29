@@ -20,7 +20,7 @@ w_ab(jsonb, text) 7a666c1ef5
 w_alleanza_chiudi(bigint) 0ee9b2ae49
 w_alleanza_di(uuid) 0a0e12e264
 w_alleati_veri(uuid, uuid) c536c319c9
-w_allies_of(uuid) 690bfe19dd
+w_allies_of(uuid) 90f83eb941
 w_ally_state(uuid, uuid) cf9a34567a
 w_ancora(uuid, bigint) 1571ce7ead
 w_appart(text) db6e5e2ae7
@@ -61,12 +61,13 @@ w_casa_manca_tick() 395b46963e
 w_casa_vicina_km(uuid, double precision, double precision) 7f2effcf89
 w_cella(double precision, double precision) 0c5f11f705
 w_cleanup() ce8e6152f0
-w_coinq(uuid, uuid) 88ae25be21
+w_coinq(uuid, uuid) 3ac6bb79f4
 w_comb_bonus(uuid) e80811b919
 w_combat(numeric, numeric, text) a389802577
 w_condo_admin(text) af12b59522
-w_condo_bonus(uuid) b331fe540a
+w_condo_bonus(uuid) 933c01eebe
 w_condo_edif(text, double precision, double precision) b005feb4fa
+w_condo_griglia(text, double precision, double precision) 643dc9352e
 w_condo_key(uuid) 894c2d1dc3
 w_condo_vicini(uuid, uuid) 3be2525b23
 w_custodita(uuid) 89ab0439e5
@@ -236,7 +237,7 @@ world_allies_status() 774a3128fd
 world_ally_answer(uuid, boolean) f0cb9fb4e9
 world_ally_pending() 2075b82e92
 world_ally_request(uuid) cf107bd8ec
-world_ally_rompi(uuid) b30b0a01b7
+world_ally_rompi(uuid) f40eb557a8
 world_ally_shield(uuid) 6aebe91a7c
 world_ally_view(uuid) ef33f8ac73
 world_ask_help() eaa8fd1b52
@@ -274,7 +275,7 @@ world_claim_home(text, double precision, double precision) 4b3146bb53
 world_coinq(uuid) 6469f4d928
 world_collect() 47b7f286df
 world_completa_subito(text, bigint, integer) 677fab45b8
-world_condo_break(uuid) e67cceb25a
+world_condo_break(uuid) a4ab7b46f4
 world_condo_give(text, integer) 4e869d6f22
 world_condo_info() 8911c9ba1c
 world_condo_peace(uuid) 388d9d7b53
@@ -349,7 +350,7 @@ world_presidi_seed(jsonb) 1c226fcbed
 world_presidio_guardia(text) 339c3076ed
 world_presidio_lascia(text) 2e26b385d7
 world_presidio_occupa(text) 0ab95336a4
-world_quote(text, double precision, double precision) c07c61fd72
+world_quote(text, double precision, double precision) 2b88cf2902
 world_raduno_annulla(bigint) 36ec8eee9b
 world_raduno_crea(bigint, uuid, text, integer) bb621f8df3
 world_raduno_parti(bigint) e141322930
