@@ -235,6 +235,7 @@ window.__mockSB={rpc:async(fn,a)=>{const M=__W;if(fn==='world_quote'&&M.qhome)re
       return{data:[mk('home',true,1,'pioggia',.05),mk('g45.32600_10.65900',false,2,'nebbia',-.03)],error:null};}
   case'world_def_upgrade':{M.defs=M.defs||{};const k=a.p_bid+a.p_kind;M.defs[k]=(M.defs[k]||0)+1;M.wallet.mattoni-=80*M.defs[k];return{data:{ok:true,level:M.defs[k],msg:'ok'},error:null};}
   case'world_allies_status':return{data:[{user_id:'u2',nick:'giangy',wlevel:2,seen_at:new Date(Date.now()-26*3600e3).toISOString(),prepared:false,asked:false,helped_by_me:!!(M.hg&&M.hg.u2),shield_by_me:false,coinq:false,houses:2,worst:31},{user_id:'u5',nick:'vicina',wlevel:3,seen_at:new Date().toISOString(),prepared:true,asked:true,helped_by_me:false,shield_by_me:false,coinq:true,houses:1,worst:78}],error:null};
+  case'world_sell':{const M=__W,x=M.b[a.p_bid];if(!x||x.owner!=='me')return{data:{ok:false,msg:'Non è tua'},error:null};const back=Math.floor((x.paid||0)*.7);delete M.b[a.p_bid];M.wallet.mattoni+=back;return{data:{ok:true,msg:'Venduta',back},error:null};}
   case'world_errore':(window.__ERRS=window.__ERRS||[]).push(a);return{data:true,error:null};
   case'world_coinq':return{data:a.p_target==='u9'||a.p_target==='u7',error:null};
   case'world_ally_rompi':window.__ROMPI=a;return{data:{ok:true,msg:'💔 Alleanza rotta: ora non siete più alleati'},error:null};

@@ -21,7 +21,8 @@ async def main():
         await pg.evaluate("()=>document.querySelector('#assedio [data-assgo]').click()");await pg.wait_for_timeout(1500)
         print('campo:',await pg.evaluate("()=>[document.querySelectorAll('#assedio .asscell').length,ASS.prov,ASS.fase]"))
         # piazzo una torretta e una barricata nella colonna centrale, e torrette ai lati
-        await pg.evaluate("()=>{const t=document.querySelector('#assedio [data-assd=torretta]');t.click();[22,20,24].forEach(i=>document.querySelector(`#assedio .asscell[data-c='${i}']`).dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})));}")
+        print('tocco senza conferma non spende:',await pg.evaluate("()=>{const p0=ASS.prov;document.querySelector(`#assedio .asscell[data-c='22']`).dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));const ok=ASS.prov===p0&&!ASS.D.length&&!!document.querySelector('#assedio .assok');document.querySelector('#assedio [data-assann]').click();return ok&&!document.querySelector('#assedio .assok');}"))
+        await pg.evaluate("()=>{const t=document.querySelector('#assedio [data-assd=torretta]');t.click();[22,20,24].forEach(i=>{document.querySelector(`#assedio .asscell[data-c='${i}']`).dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));const b=document.querySelector('#assedio [data-assok]');b.click();b.click();});}")
         await pg.wait_for_timeout(300)
         print('difese:',await pg.evaluate("()=>[ASS.D.map(d=>d.k+d.col+d.row).join(','),ASS.prov]"))
         await pg.evaluate("()=>document.querySelector('#assedio [data-assvia]').click()");await pg.wait_for_timeout(2500)

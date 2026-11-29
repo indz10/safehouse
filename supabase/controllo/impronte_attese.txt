@@ -130,7 +130,7 @@ w_mz_rank(text) 6a3580a566
 w_mz_speed(text) 5acdc3fe53
 w_next_slot(timestamp with time zone) e7098146fc
 w_nick(uuid) 0f0ebfc0c0
-w_orde_tick() d699462526
+w_orde_tick() a436b82fda
 w_partenza(uuid) 0dfadb3001
 w_pay(uuid, integer, text, text) 1a72164541
 w_perche_no(uuid, bigint) 5335d9836d
@@ -394,7 +394,7 @@ world_sup_abilita(text) b0fb01f2e0
 world_sup_crea(text, jsonb) 0e048b36af
 world_sup_equip(text) 74fca9ad78
 world_sup_extra() a9fc9d8d31
-world_sup_info() c031b79efe
+world_sup_info() 854e62b7dc
 world_sup_potenzia(text) 93fb843419
 world_sup_profilo() f98da7a4c2
 world_sup_serie() a2c797e540
