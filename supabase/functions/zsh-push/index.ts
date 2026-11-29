@@ -208,15 +208,21 @@ async function feedFor(L: any[]): Promise<number> {
     if (!f || !f.length) continue;
     // segna subito come avvisate, così il giro dei 10 minuti e la chiamata del database non mandano due volte
     await sb.from("push_subs").update({ last_feed: f[0].created_at }).eq("endpoint", s.endpoint);
-    const show = f.slice(0, 3);
+    // Fase 78: novità dello stesso tipo raggruppate in una notifica sola ("e altre N simili"), al massimo 3 gruppi;
+    // il tag è per tipo (per i messaggi, per chi scrive): sul telefono la nuova prende il posto della vecchia dello stesso tipo
+    // deno-lint-ignore no-explicit-any
+    const gruppi: { k: string; L: any[] }[] = [];
+    for (const x of f) { const k = x.kind === "dm" ? "dm-" + (x.actor || "") : x.kind; const g = gruppi.find((y) => y.k === k); if (g) g.L.push(x); else gruppi.push({ k, L: [x] }); }
+    const show = gruppi.slice(0, 3);
+    const resto = gruppi.slice(3).reduce((a, g) => a + g.L.length, 0);
     for (let i = 0; i < show.length; i++) {
-      const x = show[i];
+      const x = show[i].L[0], simili = show[i].L.length - 1;
       const { data: p } = await sb.from("profili_pubblici").select("nick").eq("user_id", x.actor).maybeSingle();
       const m = feedMsg(x, p?.nick ? "@" + p.nick : "Un superstite", x.actor || "");
       // chi ha fatto l'azione: se la notifica non porta già in un posto preciso, apre la sua scheda (pl=)
       if (x.actor && x.actor !== s.user_id && m.url && !/[?&](dm|pl|attacchi|casse|lente|evt|boss|sfida|reg|sup|req|alz|case)=/.test(m.url)) m.url += (m.url.includes("?") ? "&" : "?") + "pl=" + x.actor;
-      const more = i === show.length - 1 && f.length > show.length ? ` (+${f.length - show.length} novità)` : "";
-      sent += await sendTo(s, { title: m.title, body: m.body + more, url: m.url, tag: "zsh-" + x.kind + "-" + x.id });
+      const more = (simili ? ` (e altre ${simili} simili)` : "") + (i === show.length - 1 && resto ? ` (+${resto} novità)` : "");
+      sent += await sendTo(s, { title: m.title, body: m.body + more, url: m.url, tag: "zsh-" + show[i].k });
     }
   }
   return sent;
