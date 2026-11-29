@@ -1314,7 +1314,14 @@ CREATE FUNCTION public.w_condo_edif(p_bid text, p_lat double precision, p_lon do
       or exists (select 1 from public.world_shapes s where s.kind = 'bt' and s.val #>> '{}' = 'condo' and s.k in (
            select to_char(round((coalesce(bb.lat, p_lat) + dy * 0.0001)::numeric, 4), 'FM9990.0000') || '_' || to_char(round((coalesce(bb.lon, p_lon) + dx * 0.0001)::numeric, 4), 'FM9990.0000')
              from generate_series(-2, 2) dy, generate_series(-2, 2) dx
-             left join public.world_buildings bb on bb.building_id = p_bid)); $$;
+             left join public.world_buildings bb on bb.building_id = p_bid))
+      -- 063: anche dalla forma del palazzo (OpenStreetMap): tipo "appartamenti", oppure 4 piani o più (3 se "residenziale")
+      or exists (select 1 from public.world_shapes s where s.kind = 'geo' and s.val ? 'main'
+           and (s.val->'main'->>'b' in ('apartments','dormitory')
+                or coalesce(nullif(s.val->'main'->>'lv','')::int, 0) >= 4
+                or (s.val->'main'->>'b' = 'residential' and coalesce(nullif(s.val->'main'->>'lv','')::int, 0) >= 3))
+           and s.k in (select to_char(round((p_lat + dy * 0.00001)::numeric, 5), 'FM9990.00000') || '_' || to_char(round((p_lon + dx * 0.00001)::numeric, 5), 'FM9990.00000')
+                         from generate_series(-3, 3) dy, generate_series(-3, 3) dx)); $$;
 
 --
 -- Name: w_condo_griglia(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
@@ -7132,7 +7139,7 @@ begin
   price := public.w_price2(me, p_lat, p_lon);
   if st = 'npc' then price := round(price * 1.3); end if;
   -- 🏢 condominio: un appartamento si compra anche se qualcuno ci abita o l'ha già comprato
-  if st in ('home','owned') and position('~' in p_bid) = 0 then
+  if st in ('home','owned','free','npc') and position('~' in p_bid) = 0 then
     condo := public.w_condo_edif(base, p_lat, p_lon);
     if condo then
       select count(*), coalesce(bool_or(a.owner = me), false),
@@ -7146,7 +7153,7 @@ begin
             from public.world_homes x where x.status in ('home','pending') and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025)
           union all
           select 1, 'comprato', public.w_nick(a.owner), a.owner = me, null from public.w_appart(base) a) c);
-      app := not mio_app;
+      app := not mio_app and st in ('home','owned');   -- 063: libero = si compra come prima (il palazzo conta come primo appartamento)
       if app then
         if me is null then why := 'Accedi per comprare';
         elsif h.user_id is null then why := 'Prima registra la tua casa (Valuta)';
