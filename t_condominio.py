@@ -37,6 +37,21 @@ async def main():
         await pg.evaluate("async()=>{closeSheet();window.__QAPP={status:'free',condo:false,appart:false,griglia:null,celle:[]};await wSheet('w99',45.14,9.14)}");await pg.wait_for_timeout(5000)
         await pg.evaluate("()=>{window.confirm=()=>true;document.querySelector('#sheet.open [data-cvsegn]').click()}");await pg.wait_for_timeout(1200)
         print('segnala condominio:',await pg.evaluate("()=>!!window.__SEGN&&window.__SEGN.p_bid"));await pg.evaluate("()=>{window.__QAPP=null}")
+        # Fase 82: complessi di case (civici e casette dalla mappa, correzione di chi ci abita)
+        R=await pg.evaluate("""()=>{const q=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+          const tre={v:2,main:{p:q(-4,-4,8,9),b:'house',lv:2,civ:1},near:[{p:q(4,-4,8,9),b:'house',lv:2,civ:1},{p:q(12,-4,8,9),b:'house',lv:2,civ:1},{p:q(60,60,8,8),b:'house',lv:2,civ:1}]};
+          const pal={v:2,main:{p:q(-15,-10,30,20),b:'apartments',lv:5,civ:1},near:[]};
+          const bif={v:2,main:{p:q(-6,-5,12,10),b:'semidetached_house',lv:2,civ:0},near:[]};
+          const villa={v:2,main:{p:q(-6,-5,12,10),b:'house',lv:2,civ:1},near:[]};
+          const c=cxCalc(tre,45.1,9.1);return [c&&c.n,c&&c.tipo,c&&c.membri.length,cxCalc(pal,45.1,9.1),(cxCalc(bif,45.1,9.1)||{}).n,cxCalc(villa,45.1,9.1)]}""")
+        print('complesso, palazzo, bifamiliare, villa:',R)
+        await pg.evaluate("""async()=>{closeSheet();window.__CXO=[];const g0=bGeom;bGeom=async()=>({v:2,main:{p:[[-4,-4],[4,-4],[4,5],[-4,5]],b:'house',lv:2,civ:1},near:[{p:[[4,-4],[12,-4],[12,5],[4,5]],b:'house',lv:2,civ:1}]});
+          window.__QAPP={status:'free',condo:true,appart:false,griglia:{n:2,tipo:'complesso',fonte:'mappa',stima:false},celle:[],abitanti:0,appart_n:0};await wSheet('w66',45.13,9.13);bGeom=g0}""");await pg.wait_for_timeout(5000)
+        print('conto mandato al server:',await pg.evaluate("()=>(window.__CXO||[]).map(x=>[x.p_n,x.p_tipo,x.p_membri.length])"))
+        print('griglia del complesso:',await pg.evaluate("()=>[(document.querySelector('#sheet.open .wapp b')||{}).textContent,(document.querySelector('#sheet.open button[data-wbuy]')||{}).textContent]"));await pg.evaluate("()=>{window.__QAPP=null}")
+        await pg.evaluate("async()=>{closeSheet();await houseSheet(myHouses().find(x=>x.home));}");await pg.wait_for_timeout(9000)
+        await pg.evaluate("()=>{const b=document.querySelector('#sheet.open .cxbox [data-cxp]');b.click();document.querySelector('#sheet.open .cxbox [data-cxs]').click()}");await pg.wait_for_timeout(800)
+        print('chi ci abita corregge:',await pg.evaluate("()=>[!!document.querySelector('#sheet.open .cxbox'),window.__CXU&&window.__CXU.n,window.__CXU&&window.__CXU.fonte]"))
         await pg.evaluate("()=>{closeSheet();go('valuta');S.step=2;S.chapter=CHAPTERS.findIndex(c=>c.id==='str');S.answers.tipo='apt_12';renderValuta();vDomande()}");await pg.wait_for_timeout(1200)
         print('campo interno nella valutazione:',await pg.evaluate("()=>!!document.querySelector('#vv .cvbox #cvU')"))
         await pg.fill('#cvU','B 7');await pg.evaluate("async()=>{localStorage.removeItem('zsh_cv_'+S.user.id);__W.hk={kind:'casa',kind_set:false};await cvSync()}")
