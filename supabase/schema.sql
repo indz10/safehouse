@@ -1137,7 +1137,7 @@ CREATE FUNCTION public.w_canon(p_bid text, p_lat double precision, p_lon double 
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select coalesce(
+  with v as (select coalesce(
     (select b.building_id from public.world_buildings b where b.building_id = split_part(p_bid,'#',1)),
     (select x.bid from (
        select b.building_id as bid, public.w_km(p_lat,p_lon,b.lat,b.lon) as d from public.world_buildings b
@@ -1147,7 +1147,9 @@ CREATE FUNCTION public.w_canon(p_bid text, p_lat double precision, p_lon double 
        select split_part(h.building_id,'#',1), public.w_km(p_lat,p_lon,h.lat,h.lon) from public.world_homes h
         where h.lat between p_lat-0.00005 and p_lat+0.00005 and h.lon between p_lon-0.00007 and p_lon+0.00007
      ) x where x.d <= 0.004 order by x.d limit 1),
-    split_part(p_bid,'#',1)); $$;
+    split_part(p_bid,'#',1)) as b)
+  select case when exists (select 1 from public.world_buildings w where w.building_id = v.b and w.owner is not null) then v.b
+              else coalesce(public.w_cx_base(p_lat, p_lon), v.b) end from v; $$;
 
 --
 -- Name: w_cantieri_tick(); Type: FUNCTION; Schema: public; Owner: -
@@ -1364,7 +1366,9 @@ CREATE FUNCTION public.w_condo_edif(p_bid text, p_lat double precision, p_lon do
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select exists (select 1 from public.world_homes h where h.status in ('home','pending') and h.kind in ('condominio','residence')
+  select case when exists (select 1 from public.world_unita u where u.base = p_bid and u.n < 2) then false
+              when exists (select 1 from public.world_unita u where u.base = p_bid and u.n >= 2) then true else (
+  exists (select 1 from public.world_homes h where h.status in ('home','pending') and h.kind in ('condominio','residence')
                    and (split_part(h.building_id,'#',1) = p_bid or public.w_km(h.lat,h.lon,p_lat,p_lon) < 0.025))
       or exists (select 1 from public.world_buildings b where b.building_id like p_bid || '~%')
       or (not public.w_casa_singola(p_bid, p_lat, p_lon) and (
@@ -1379,7 +1383,7 @@ CREATE FUNCTION public.w_condo_edif(p_bid text, p_lat double precision, p_lon do
              and (m.b in ('apartments','dormitory')
                   or (m.b in ('yes','residential','') and (m.lv >= 3 or (m.lv in (0, 2) and public.w_geo_area(s.val) >= 200))))
              and s.k in (select to_char(round((p_lat + dy * 0.00001)::numeric, 5), 'FM9990.00000') || '_' || to_char(round((p_lon + dx * 0.00001)::numeric, 5), 'FM9990.00000')
-                           from generate_series(-3, 3) dy, generate_series(-3, 3) dx)))); $$;
+                           from generate_series(-3, 3) dy, generate_series(-3, 3) dx))))) end; $$;
 
 --
 -- Name: w_condo_griglia(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
@@ -1389,8 +1393,14 @@ CREATE FUNCTION public.w_condo_griglia(p_bid text, p_lat double precision, p_lon
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare g jsonb; area numeric := 0; piani int := 3; n int; la double precision; lo double precision;
+declare g jsonb; area numeric := 0; piani int := 3; n int; la double precision; lo double precision; u public.world_unita; nm int; mq int := 100; tp text := 'condominio';
 begin
+  -- 067: numero di case già deciso (dalla mappa: civici e casette dello stesso complesso; o da chi ci abita)
+  select * into u from public.world_unita where base = p_bid;
+  select count(*) into nm from public.world_complessi where base = p_bid;
+  if u.base is not null and u.n >= 2 then
+    return json_build_object('n', u.n, 'piani', null, 'area', null, 'stima', false, 'fonte', u.fonte, 'tipo', case when nm > 1 then 'complesso' else u.tipo end, 'membri', nm);
+  end if;
   select coalesce(b.lat, p_lat), coalesce(b.lon, p_lon) into la, lo from (select 1) x left join public.world_buildings b on b.building_id = p_bid;
   la := coalesce(la, p_lat); lo := coalesce(lo, p_lon);
   select s.val into g from public.world_shapes s
@@ -1403,11 +1413,13 @@ begin
     select abs(sum((p1->>0)::numeric * (p2->>1)::numeric - (p2->>0)::numeric * (p1->>1)::numeric)) / 2 into area
       from (select e.v as p1, coalesce(lead(e.v) over (order by e.i), first_value(e.v) over (order by e.i)) as p2
               from jsonb_array_elements(g->'main'->'p') with ordinality e(v, i)) t;
+    if coalesce(g->'main'->>'b', '') in ('house','detached','semidetached_house','terrace','bungalow') then mq := 120; tp := 'villette'; end if;
     piani := case when coalesce((g->'main'->>'lv')::int, 0) > 0 then least((g->'main'->>'lv')::int, 30) else 3 end;
   end if;
-  if coalesce(area, 0) >= 30 then n := greatest(2, least(120, floor(area * piani / 100)::int));
+  if coalesce(area, 0) >= 30 then n := greatest(2, least(120, floor(area * piani / mq)::int));
+    if g->'main'->>'b' = 'semidetached_house' then n := 2; end if;
   else n := 6; end if;
-  return json_build_object('n', n, 'piani', piani, 'area', round(coalesce(area, 0)), 'stima', coalesce(area, 0) < 30);
+  return json_build_object('n', n, 'piani', piani, 'area', round(coalesce(area, 0)), 'stima', coalesce(area, 0) < 30, 'fonte', 'stima', 'tipo', tp, 'membri', 1);
 end $$;
 
 --
@@ -1491,6 +1503,19 @@ CREATE FUNCTION public.w_custodita(p_user uuid) RETURNS boolean
     SET search_path TO 'public'
     AS $$
   select coalesce((select h.status = 'pending' or coalesce(h.presente_at, now()) > now() - interval '7 days' from public.world_homes h where h.user_id = p_user), true); $$;
+
+--
+-- Name: w_cx_base(double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_cx_base(p_lat double precision, p_lon double precision) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select c.base from public.world_complessi c
+   where c.lat between p_lat - 0.0001 and p_lat + 0.0001 and c.lon between p_lon - 0.00014 and p_lon + 0.00014
+     and public.w_km(c.lat, c.lon, p_lat, p_lon) <= 0.008
+   order by public.w_km(c.lat, c.lon, p_lat, p_lon) limit 1; $$;
 
 --
 -- Name: w_def(text, text); Type: FUNCTION; Schema: public; Owner: -
@@ -3363,6 +3388,19 @@ declare u uuid;
 begin
   for u in select distinct user_id from public.world_compagni loop perform public.w_squadra_sistema(u); end loop;
 end $$;
+
+--
+-- Name: w_stesso(text, double precision, double precision, text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_stesso(p_xbid text, p_xlat double precision, p_xlon double precision, p_base text, p_lat double precision, p_lon double precision) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select split_part(p_xbid, '#', 1) = p_base or public.w_km(p_xlat, p_xlon, p_lat, p_lon) < 0.025
+      or exists (select 1 from public.world_complessi c where c.base = p_base
+                  and c.lat between p_xlat - 0.0001 and p_xlat + 0.0001 and c.lon between p_xlon - 0.00014 and p_xlon + 0.00014
+                  and public.w_km(c.lat, c.lon, p_xlat, p_xlon) <= 0.008); $$;
 
 --
 -- Name: world_superstite; Type: TABLE; Schema: public; Owner: -
@@ -7488,9 +7526,9 @@ begin
   select * into b from public.world_buildings where building_id = p_bid;
   lvl := public.w_level(coalesce(w.lifetime,0));
   select count(*) into nmine from public.world_buildings where owner = me;
-  mine_here := h.user_id is not null and (split_part(h.building_id,'#',1) = base or public.w_km(h.lat,h.lon,p_lat,p_lon) < 0.025);
+  mine_here := h.user_id is not null and public.w_stesso(h.building_id, h.lat, h.lon, base, p_lat, p_lon);
   other_here := exists (select 1 from public.world_homes x where x.user_id <> coalesce(me,'00000000-0000-0000-0000-000000000000'::uuid) and x.status in ('home','pending')
-                 and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025));
+                 and public.w_stesso(x.building_id, x.lat, x.lon, base, p_lat, p_lon));
   st := case when exists (select 1 from public.world_excluded where building_id = base) then 'excluded'
              when mine_here and h.status = 'home' then 'myhome'
              when mine_here then 'mypending'
@@ -7503,7 +7541,7 @@ begin
            bool_and(x.status = 'pending')
       into res, pend
       from public.world_homes x where x.user_id <> coalesce(me,'00000000-0000-0000-0000-000000000000'::uuid) and x.status in ('home','pending')
-       and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025)
+       and public.w_stesso(x.building_id, x.lat, x.lon, base, p_lat, p_lon)
        and public.w_home_known(me, x.user_id);
   end if;
   d := case when h.user_id is null then null else public.w_km(h.lat, h.lon, p_lat, p_lon) end;
@@ -7518,10 +7556,10 @@ begin
         into napp, mio_app, app_l from public.w_appart(base) a;
       gr := public.w_condo_griglia(base, p_lat, p_lon);
       select count(distinct coalesce(nullif(lower(btrim(x.unit)), ''), x.user_id::text)) into nab from public.world_homes x
-       where x.status in ('home','pending') and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025);
+       where x.status in ('home','pending') and public.w_stesso(x.building_id, x.lat, x.lon, base, p_lat, p_lon);
       celle := (select coalesce(json_agg(c order by c.o), '[]'::json) from (
           select 0 as o, 'abita' as t, case when public.w_home_known(me, x.user_id) then public.w_nick(x.user_id) end as nick, x.user_id = me as mio, case when x.user_id = me then x.unit end as unit
-            from public.world_homes x where x.status in ('home','pending') and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025)
+            from public.world_homes x where x.status in ('home','pending') and public.w_stesso(x.building_id, x.lat, x.lon, base, p_lat, p_lon)
           union all
           select 1, 'comprato', public.w_nick(a.owner), a.owner = me, null from public.w_appart(base) a) c);
       app := not mio_app and st in ('home','owned');   -- 063: libero = si compra come prima (il palazzo conta come primo appartamento)
@@ -7549,7 +7587,7 @@ begin
     'up_cost', 150 * coalesce(b.level,1), 'residents', coalesce(res,'[]'::json),
     'condo', condo, 'appart', app, 'appart_n', napp, 'appart_mio', mio_app, 'appart_max', coalesce((gr->>'n')::int, 12), 'appartamenti', coalesce(app_l, '[]'::json),
     'griglia', gr, 'abitanti', nab, 'celle', coalesce(celle, '[]'::json),
-    'pending', coalesce(pend, exists (select 1 from public.world_homes x where x.status = 'pending' and (split_part(x.building_id,'#',1) = base or public.w_km(x.lat,x.lon,p_lat,p_lon) < 0.025))));
+    'pending', coalesce(pend, exists (select 1 from public.world_homes x where x.status = 'pending' and public.w_stesso(x.building_id, x.lat, x.lon, base, p_lat, p_lon))));
 end $$;
 
 --
@@ -8438,7 +8476,8 @@ begin
   insert into public.world_shapes(k, kind, val, by_user, updated_at) values (p_k, p_kind, p_val, me, now())
   on conflict (k, kind) do update set val = excluded.val, by_user = excluded.by_user, updated_at = now()
     -- una forma trovata non viene sostituita da un "non trovato"; si aggiorna se è vecchia di 60 giorni
-    where world_shapes.val is null or (excluded.val is not null and world_shapes.updated_at < now() - interval '60 days');
+    where world_shapes.val is null or (excluded.val is not null and (world_shapes.updated_at < now() - interval '60 days'
+          or (excluded.val ? 'v' and not world_shapes.val ? 'v')));  -- 067: la forma con civici e casette vicine (v) prende il posto di quella vecchia
   return json_build_object('ok', true);
 end $_$;
 
@@ -8912,6 +8951,74 @@ begin
   bon := (m / 10) * public.w_ab(coalesce((select abil from public.world_superstite where user_id = me), '{}'::jsonb), 'mercante');
   if bon > 0 then perform public.w_pay(me, bon, 'Mercante: bonus dello scambio'); end if;
   return json_build_object('ok',true,'dato',n,'mattoni',m + bon,'bonus',bon,'mercato_left',100 - done - m);
+end $$;
+
+--
+-- Name: world_unita_osm(text, double precision, double precision, integer, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_unita_osm(p_bid text, p_lat double precision, p_lon double precision, p_n integer, p_tipo text, p_membri jsonb) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); bb text; u public.world_unita; m jsonb; la double precision; lo double precision; k int := 0; n int;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if p_lat is null or p_lon is null or p_n is null then return json_build_object('ok', false, 'msg', 'Dati mancanti'); end if;
+  bb := public.w_canon(split_part(p_bid, '~', 1), p_lat, p_lon);
+  if exists (select 1 from public.world_buildings w where w.building_id = bb and w.owner is not null and position('~' in w.building_id) = 0)
+     and not exists (select 1 from public.world_buildings w where w.building_id like bb || '~%') then
+    return json_build_object('ok', false, 'msg', 'Casa già comprata intera'); end if;
+  select * into u from public.world_unita where world_unita.base = bb;
+  if u.fonte = 'abitante' then return json_build_object('ok', true, 'msg', 'Deciso da chi ci abita', 'n', u.n); end if;
+  if (select count(*) from public.world_unita x where x.by_user = me and x.at > now() - interval '1 day') >= 40 then
+    return json_build_object('ok', false, 'msg', 'limite di oggi'); end if;
+  n := least(60, greatest(2, p_n));
+  insert into public.world_complessi(base, lat, lon) values (bb, round(p_lat::numeric, 5), round(p_lon::numeric, 5)) on conflict do nothing;
+  if jsonb_typeof(p_membri) = 'array' then
+    for m in select * from jsonb_array_elements(p_membri) limit 20 loop
+      la := round((m->>'lat')::numeric, 5); lo := round((m->>'lon')::numeric, 5);
+      continue when la is null or lo is null or public.w_km(la, lo, p_lat, p_lon) > 0.15;
+      -- fuori: le case già comprate intere e quelle che sono già di un altro complesso
+      continue when exists (select 1 from public.world_buildings w where w.owner is not null and position('~' in w.building_id) = 0
+                              and w.lat between la - 0.0001 and la + 0.0001 and w.lon between lo - 0.00014 and lo + 0.00014 and public.w_km(w.lat, w.lon, la, lo) <= 0.006);
+      continue when coalesce(public.w_cx_base(la, lo), bb) <> bb;
+      insert into public.world_complessi(base, lat, lon) values (bb, la, lo) on conflict do nothing; k := k + 1;
+    end loop;
+  end if;
+  insert into public.world_unita(base, n, fonte, tipo, by_user, at) values (bb, n, 'mappa', coalesce(nullif(p_tipo, ''), 'condominio'), me, now())
+    on conflict (base) do update set n = excluded.n, tipo = excluded.tipo, by_user = excluded.by_user, at = now() where world_unita.fonte = 'mappa';
+  return json_build_object('ok', true, 'base', bb, 'n', n, 'membri', k + 1);
+end $$;
+
+--
+-- Name: world_unita_set(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_unita_set(p_n integer) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); h public.world_homes; bb text; u public.world_unita; occ int; ab int; co int;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  select * into h from public.world_homes where user_id = me and status in ('home','pending');
+  if h.user_id is null then return json_build_object('ok', false, 'msg', 'Prima registra la tua casa'); end if;
+  bb := coalesce(public.w_cx_base(h.lat, h.lon), split_part(h.building_id, '#', 1));
+  select count(distinct coalesce(nullif(lower(btrim(x.unit)), ''), x.user_id::text)) into ab from public.world_homes x
+   where x.status in ('home','pending') and public.w_stesso(x.building_id, x.lat, x.lon, bb, h.lat, h.lon);
+  select count(*) into co from public.w_appart(bb) a where a.building_id like bb || '~%';
+  occ := ab + co;
+  select * into u from public.world_unita where world_unita.base = bb;
+  if p_n is null then
+    return json_build_object('ok', true, 'base', bb, 'n', coalesce(u.n, (public.w_condo_griglia(bb, h.lat, h.lon)->>'n')::int), 'fonte', coalesce(u.fonte, 'stima'),
+      'abitanti', ab, 'comprati', co, 'condo', public.w_condo_edif(bb, h.lat, h.lon));
+  end if;
+  if p_n < 1 or p_n > 60 then return json_build_object('ok', false, 'msg', 'Scegli un numero da 1 a 60'); end if;
+  if p_n < occ then return json_build_object('ok', false, 'msg', format('Qui ci sono già %s case occupate (abitanti e comprate): non puoi scendere sotto', occ)); end if;
+  insert into public.world_unita(base, n, fonte, tipo, by_user, at) values (bb, p_n, 'abitante', case when p_n = 1 then 'casa' else coalesce(u.tipo, 'condominio') end, me, now())
+    on conflict (base) do update set n = excluded.n, fonte = 'abitante', tipo = excluded.tipo, by_user = me, at = now();
+  return json_build_object('ok', true, 'n', p_n, 'msg', case when p_n = 1 then '🏠 Segnata come casa singola' else format('🏘️ Segnato: %s case in questo edificio', p_n) end);
 end $$;
 
 --
@@ -9923,6 +10030,16 @@ CREATE SEQUENCE public.world_compagni_id_seq
 ALTER SEQUENCE public.world_compagni_id_seq OWNED BY public.world_compagni.id;
 
 --
+-- Name: world_complessi; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_complessi (
+    base text NOT NULL,
+    lat double precision NOT NULL,
+    lon double precision NOT NULL
+);
+
+--
 -- Name: world_condo; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -10872,6 +10989,21 @@ CREATE TABLE public.world_terrain (
 );
 
 --
+-- Name: world_unita; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_unita (
+    base text NOT NULL,
+    n integer NOT NULL,
+    fonte text NOT NULL,
+    tipo text DEFAULT 'condominio'::text NOT NULL,
+    by_user uuid,
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT world_unita_fonte_check CHECK ((fonte = ANY (ARRAY['mappa'::text, 'abitante'::text]))),
+    CONSTRAINT world_unita_n_check CHECK (((n >= 1) AND (n <= 120)))
+);
+
+--
 -- Name: world_wx; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11439,6 +11571,13 @@ ALTER TABLE ONLY public.world_compagni
     ADD CONSTRAINT world_compagni_pkey PRIMARY KEY (id);
 
 --
+-- Name: world_complessi world_complessi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_complessi
+    ADD CONSTRAINT world_complessi_pkey PRIMARY KEY (base, lat, lon);
+
+--
 -- Name: world_condo_gifts world_condo_gifts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11782,6 +11921,13 @@ ALTER TABLE ONLY public.world_terrain
     ADD CONSTRAINT world_terrain_pkey PRIMARY KEY (building_id);
 
 --
+-- Name: world_unita world_unita_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_unita
+    ADD CONSTRAINT world_unita_pkey PRIMARY KEY (base);
+
+--
 -- Name: world_wallet world_wallet_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11941,6 +12087,12 @@ CREATE INDEX world_compagni_bid ON public.world_compagni USING btree (bid);
 --
 
 CREATE INDEX world_compagni_user ON public.world_compagni USING btree (user_id);
+
+--
+-- Name: world_complessi_pos; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX world_complessi_pos ON public.world_complessi USING btree (lat, lon);
 
 --
 -- Name: world_difar_user; Type: INDEX; Schema: public; Owner: -
@@ -12873,6 +13025,13 @@ ALTER TABLE ONLY public.world_superstite
     ADD CONSTRAINT world_superstite_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 --
+-- Name: world_unita world_unita_by_user_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_unita
+    ADD CONSTRAINT world_unita_by_user_fkey FOREIGN KEY (by_user) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+--
 -- Name: world_wallet world_wallet_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13401,6 +13560,12 @@ ALTER TABLE public.world_chat_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.world_compagni ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: world_complessi; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_complessi ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: world_condo; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -13693,6 +13858,12 @@ ALTER TABLE public.world_superstite ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.world_terrain ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_unita; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_unita ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: world_wallet; Type: ROW SECURITY; Schema: public; Owner: -
@@ -15815,6 +15986,20 @@ GRANT ALL ON FUNCTION public.world_threats() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.world_trade(p_kind text, p_n integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.world_trade(p_kind text, p_n integer) TO authenticated;
+
+--
+-- Name: FUNCTION world_unita_osm(p_bid text, p_lat double precision, p_lon double precision, p_n integer, p_tipo text, p_membri jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_unita_osm(p_bid text, p_lat double precision, p_lon double precision, p_n integer, p_tipo text, p_membri jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_unita_osm(p_bid text, p_lat double precision, p_lon double precision, p_n integer, p_tipo text, p_membri jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION world_unita_set(p_n integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_unita_set(p_n integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_unita_set(p_n integer) TO authenticated;
 
 --
 -- Name: FUNCTION world_upgrade(p_bid text); Type: ACL; Schema: public; Owner: -

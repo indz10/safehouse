@@ -54,7 +54,7 @@ w_bottino(uuid, integer) d943f8aaa0
 w_cadute_tick() 79f7834bf4
 w_cambio_cfg() a09dd7a954
 w_cambio_comm(uuid) 7027529717
-w_canon(text, double precision, double precision) b67f4cc0ce
+w_canon(text, double precision, double precision) 813f59d36f
 w_cantieri_tick() e447d868b7
 w_casa_extra(text, text) 8f7b966fd7
 w_casa_manca_tick() 395b46963e
@@ -70,14 +70,15 @@ w_comp_forza(uuid) 19d90414e3
 w_compagno_nuovo(uuid) 37aa63166b
 w_condo_admin(text) af12b59522
 w_condo_bonus(uuid) 933c01eebe
-w_condo_edif(text, double precision, double precision) 64f96892c5
-w_condo_griglia(text, double precision, double precision) 643dc9352e
+w_condo_edif(text, double precision, double precision) 6a9f3ef732
+w_condo_griglia(text, double precision, double precision) 6f824df156
 w_condo_key(uuid) 894c2d1dc3
 w_condo_vicini(uuid, uuid) 3be2525b23
 w_cuori(uuid) 69b545151b
 w_cuori_cfg() 9c15a2e2b0
 w_cuori_usa(uuid) b88c192acd
 w_custodita(uuid) 89ab0439e5
+w_cx_base(double precision, double precision) db373cc1dc
 w_def(text, text) d1aac29e3d
 w_defe(text, text) cb60bb37a4
 w_difese_pct(text) 330b72e8a6
@@ -193,6 +194,7 @@ w_squadra_feriti(uuid, text, bigint) 8b6ec42b12
 w_squadra_pts(text) 50abd34379
 w_squadra_sistema(uuid) c6e3a2bb7d
 w_squadra_tick() 24086384c2
+w_stesso(text, double precision, double precision, text, double precision, double precision) 88669e8053
 w_sup(uuid) 6e87cf96ab
 w_sup_cfg() f847f3e1f1
 w_sup_costo_stat(integer) eb75c051d0
@@ -370,7 +372,7 @@ world_presidi_seed(jsonb) 1c226fcbed
 world_presidio_guardia(text) 339c3076ed
 world_presidio_lascia(text) 2e26b385d7
 world_presidio_occupa(text) 0ab95336a4
-world_quote(text, double precision, double precision) c4a6db7a1a
+world_quote(text, double precision, double precision) 5838b4d091
 world_raduno_annulla(bigint) 36ec8eee9b
 world_raduno_crea(bigint, uuid, text, integer) bb621f8df3
 world_raduno_parti(bigint) e141322930
@@ -406,7 +408,7 @@ world_set_mezzo_vero(text, integer) a344e73057
 world_set_realshield(integer) 9aae268eb7
 world_sfida_quartiere() 4d02fd8635
 world_shape_get(text, text) 9835883569
-world_shape_put(text, text, jsonb) c184167164
+world_shape_put(text, text, jsonb) 7175e28dda
 world_shout(uuid, integer) ab6a2241e6
 world_sped_parti(text, text, double precision, double precision) 79065144c5
 world_sped_raccogli(bigint) 2436643062
@@ -426,6 +428,8 @@ world_sup_share(text) a63a45dd52
 world_team_bonus() 902e1c195a
 world_threats() e9837b68ee
 world_trade(text, integer) ee230abc99
+world_unita_osm(text, double precision, double precision, integer, text, jsonb) 34d47c02eb
+world_unita_set(integer) d69cbfe793
 world_upgrade(text) 56e37f8b3d
 world_view(double precision, double precision, double precision, double precision) 8d26637b91
 world_welcome() 91b230ff05
@@ -476,6 +480,7 @@ world_cantieri b900cfb4
 world_chat 36d8e2a6
 world_chat_reports bb8b38ef
 world_compagni 1a6848c7
+world_complessi cb784c85
 world_condo 7c5e55f9
 world_condo_gifts 17d3c1e4
 world_condo_rifts 16de30cd
@@ -522,6 +527,7 @@ world_squadra 2456e88f
 world_sup_lavori c59ff93d
 world_superstite e752a723
 world_terrain b6c5b216
+world_unita b4d02540
 world_wallet f92cccd7
 world_wx 6b1c15c8
 world_zombie_feriti b50a8d88

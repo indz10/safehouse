@@ -210,4 +210,5 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 | 79c | ✅ (migrazione 064) | — | condomini dei paesi (2–3 piani, pianta ≥ 200 m²), "🏢 È un condominio?" e griglia anche nella casa abitata da un altro |
 | 79d | ✅ | — | notifiche: etichetta unica e `renotify` (prima la nuova sostituiva la vecchia in silenzio); controllo dei condomini `003_condomini.sql` |
 | 80 | ✅ (migrazione 065) | — | 🧑‍🤝‍🧑 squadra di compagni: superstiti salvati, letti, cibo, difesa, attacco, feriti |
-| 81 | in revisione (migrazione 066) | — | ❤️ cuori, 🏃 fuga a pagamento, 🩹 zombie feriti, sequenze più lente, arena più fluida in orizzontale |
+| 81 | ✅ (migrazione 066) | — | ❤️ cuori, 🏃 fuga a pagamento, 🩹 zombie feriti, sequenze più lente, arena più fluida in orizzontale |
+| 82 | in revisione (migrazione 067) | — | 🏘️ complessi di case: villette a schiera, bifamiliari e casette dello stesso complesso in una griglia; numero dalla mappa (civici) o da chi ci abita; "compri 1 casa su N" |
