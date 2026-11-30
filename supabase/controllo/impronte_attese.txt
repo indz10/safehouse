@@ -70,8 +70,8 @@ w_comp_forza(uuid) 19d90414e3
 w_compagno_nuovo(uuid) 37aa63166b
 w_condo_admin(text) af12b59522
 w_condo_bonus(uuid) 933c01eebe
-w_condo_edif(text, double precision, double precision) 6a9f3ef732
-w_condo_griglia(text, double precision, double precision) 6f824df156
+w_condo_edif(text, double precision, double precision) 0855f9c03e
+w_condo_griglia(text, double precision, double precision) 7caaec592a
 w_condo_key(uuid) 894c2d1dc3
 w_condo_vicini(uuid, uuid) 3be2525b23
 w_cuori(uuid) 69b545151b
@@ -155,6 +155,7 @@ w_pres_near(uuid, double precision, double precision, double precision) 0b5d5613
 w_pres_rendita(uuid, text, integer) 7ad406162e
 w_pres_tick() 8f83c2d423
 w_prev_slot(timestamp with time zone) 304fb96aeb
+w_prezzo_molt(text, double precision, double precision) dfc5459c08
 w_price(double precision, double precision) 15fba21ed2
 w_price2(uuid, double precision, double precision) c076f18600
 w_pvp_cfg() a3f8f6b9ba
@@ -372,7 +373,7 @@ world_presidi_seed(jsonb) 1c226fcbed
 world_presidio_guardia(text) 339c3076ed
 world_presidio_lascia(text) 2e26b385d7
 world_presidio_occupa(text) 0ab95336a4
-world_quote(text, double precision, double precision) 5838b4d091
+world_quote(text, double precision, double precision) 5a3d112993
 world_raduno_annulla(bigint) 36ec8eee9b
 world_raduno_crea(bigint, uuid, text, integer) bb621f8df3
 world_raduno_parti(bigint) e141322930
