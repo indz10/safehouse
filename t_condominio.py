@@ -52,6 +52,11 @@ async def main():
         await pg.evaluate("async()=>{closeSheet();await houseSheet(myHouses().find(x=>x.home));}");await pg.wait_for_timeout(9000)
         await pg.evaluate("()=>{const b=document.querySelector('#sheet.open .cxbox [data-cxp]');b.click();document.querySelector('#sheet.open .cxbox [data-cxs]').click()}");await pg.wait_for_timeout(800)
         print('chi ci abita corregge:',await pg.evaluate("()=>[!!document.querySelector('#sheet.open .cxbox'),window.__CXU&&window.__CXU.n,window.__CXU&&window.__CXU.fonte]"))
+        # 82b: forma presa subito dalla mappa e prezzo secondo la grandezza
+        await pg.evaluate("""async()=>{closeSheet();window.__SPUT=[];const o=SB.rpc;SB.rpc=async function(n,a){if(n==='world_shape_put')window.__SPUT.push(a);return o.apply(this,arguments)};
+          const f={geometry:{type:'Polygon',coordinates:[[[9.2,45.2],[9.2004,45.2],[9.2004,45.2003],[9.2,45.2003],[9.2,45.2]]]},properties:{render_height:12}};
+          const g=wFromTile([f],45.20015,9.2002);window.__QAPP={status:'free',condo:false,appart:false,molt:2.4,price:480,can:true};await wSheet(g.bid,g.lat,g.lon);SB.rpc=o}""");await pg.wait_for_timeout(5000)
+        print('forma dalla mappa e prezzo grande:',await pg.evaluate("()=>[(window.__SPUT.find(x=>x.p_val&&x.p_val.tile)||{p_val:{main:{}}}).p_val.main.lv,(document.querySelector('#sheet.open .cxmolt')||{}).textContent]"));await pg.evaluate("()=>{window.__QAPP=null}")
         await pg.evaluate("()=>{closeSheet();go('valuta');S.step=2;S.chapter=CHAPTERS.findIndex(c=>c.id==='str');S.answers.tipo='apt_12';renderValuta();vDomande()}");await pg.wait_for_timeout(1200)
         print('campo interno nella valutazione:',await pg.evaluate("()=>!!document.querySelector('#vv .cvbox #cvU')"))
         await pg.fill('#cvU','B 7');await pg.evaluate("async()=>{localStorage.removeItem('zsh_cv_'+S.user.id);__W.hk={kind:'casa',kind_set:false};await cvSync()}")

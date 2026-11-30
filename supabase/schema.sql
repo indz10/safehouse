@@ -1381,7 +1381,10 @@ CREATE FUNCTION public.w_condo_edif(p_bid text, p_lat double precision, p_lon do
                         coalesce(nullif(s.val->'main'->>'lv','')::int, 0) as lv) m
            where s.kind = 'geo' and s.val ? 'main'
              and (m.b in ('apartments','dormitory')
-                  or (m.b in ('yes','residential','') and (m.lv >= 3 or (m.lv in (0, 2) and public.w_geo_area(s.val) >= 200))))
+                  or (m.b in ('yes','residential','') and (m.lv >= 3 or (m.lv in (0, 2) and public.w_geo_area(s.val) >= 200)))
+                  -- 068: molte palazzine sono segnate "house" senza piani: grande pianta = condominio
+                  or (m.b in ('house','detached') and ((m.lv <> 1 and public.w_geo_area(s.val) >= 250) or public.w_geo_area(s.val) >= 400))
+                  or m.b in ('terrace','semidetached_house'))  -- 068: schiera e bifamiliare sono sempre più case
              and s.k in (select to_char(round((p_lat + dy * 0.00001)::numeric, 5), 'FM9990.00000') || '_' || to_char(round((p_lon + dx * 0.00001)::numeric, 5), 'FM9990.00000')
                            from generate_series(-3, 3) dy, generate_series(-3, 3) dx))))) end; $$;
 
@@ -1413,8 +1416,8 @@ begin
     select abs(sum((p1->>0)::numeric * (p2->>1)::numeric - (p2->>0)::numeric * (p1->>1)::numeric)) / 2 into area
       from (select e.v as p1, coalesce(lead(e.v) over (order by e.i), first_value(e.v) over (order by e.i)) as p2
               from jsonb_array_elements(g->'main'->'p') with ordinality e(v, i)) t;
-    if coalesce(g->'main'->>'b', '') in ('house','detached','semidetached_house','terrace','bungalow') then mq := 120; tp := 'villette'; end if;
-    piani := case when coalesce((g->'main'->>'lv')::int, 0) > 0 then least((g->'main'->>'lv')::int, 30) else 3 end;
+    if coalesce(g->'main'->>'b', '') in ('house','detached','semidetached_house','terrace','bungalow') then mq := 120; tp := case when g->'main'->>'b' in ('terrace','semidetached_house') then 'villette' else 'condominio' end; end if;
+    piani := case when coalesce((g->'main'->>'lv')::int, 0) > 0 then least((g->'main'->>'lv')::int, 30) else case when mq = 120 then 2 else 3 end end;  -- 068: villette senza piani = 2
   end if;
   if coalesce(area, 0) >= 30 then n := greatest(2, least(120, floor(area * piani / mq)::int));
     if g->'main'->>'b' = 'semidetached_house' then n := 2; end if;
@@ -2710,6 +2713,22 @@ CREATE FUNCTION public.w_prev_slot(p_ts timestamp with time zone) RETURNS timest
     from (values (-1),(0)) dd(d), (values (9),(21)) hh(h)) x
   where t <= p_ts;
 $$;
+
+--
+-- Name: w_prezzo_molt(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_prezzo_molt(p_bid text, p_lat double precision, p_lon double precision) RETURNS numeric
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce((
+    select greatest(1, least(8, round((public.w_geo_area(s.val) * greatest(coalesce(nullif(s.val->'main'->>'lv','')::int, 0), 2) / 180.0)::numeric, 1)))
+      from public.world_shapes s
+     where s.kind = 'geo' and s.val ? 'main' and s.k in (
+       select to_char(round((p_lat + dy * 0.00001)::numeric, 5), 'FM9990.00000') || '_' || to_char(round((p_lon + dx * 0.00001)::numeric, 5), 'FM9990.00000')
+         from generate_series(-3, 3) dy, generate_series(-3, 3) dx)
+     limit 1), 1); $$;
 
 --
 -- Name: w_price(double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
@@ -7515,7 +7534,7 @@ CREATE FUNCTION public.world_quote(p_bid text, p_lat double precision, p_lon dou
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare me uuid := auth.uid(); w public.world_wallet; h public.world_homes; b public.world_buildings; lvl int; nmine int; st text; d double precision; can boolean := false; why text := ''; price int;
+declare mo numeric := 1; me uuid := auth.uid(); w public.world_wallet; h public.world_homes; b public.world_buildings; lvl int; nmine int; st text; d double precision; can boolean := false; why text := ''; price int;
   mine_here boolean; other_here boolean; res json; pend boolean; base text; condo boolean := false; app boolean := false; napp int := 0; mio_app boolean := false; app_l json;
   gr json; nab int := 0; celle json;
 begin
@@ -7573,6 +7592,8 @@ begin
       end if;
     end if;
   end if;
+  -- 068: un edificio intero costa secondo la grandezza (un appartamento costa come una casa normale)
+  if st in ('free','npc') and not condo then mo := public.w_prezzo_molt(base, p_lat, p_lon); price := round(price * mo); end if;
   if st in ('free','npc') then
     if me is null then why := 'Accedi per comprare';
     elsif h.user_id is null then why := 'Prima registra la tua casa (Valuta)';
@@ -7585,7 +7606,7 @@ begin
     'value', coalesce(b.paid,0) + coalesce(b.upgrades,0), 'mattoni', coalesce(w.mattoni,0), 'wlevel', lvl,
     'owned', nmine, 'max', public.w_max(lvl), 'radius_km', 20000, 'dist_km', round(coalesce(d,0)::numeric,1),
     'up_cost', 150 * coalesce(b.level,1), 'residents', coalesce(res,'[]'::json),
-    'condo', condo, 'appart', app, 'appart_n', napp, 'appart_mio', mio_app, 'appart_max', coalesce((gr->>'n')::int, 12), 'appartamenti', coalesce(app_l, '[]'::json),
+    'molt', mo, 'condo', condo, 'appart', app, 'appart_n', napp, 'appart_mio', mio_app, 'appart_max', coalesce((gr->>'n')::int, 12), 'appartamenti', coalesce(app_l, '[]'::json),
     'griglia', gr, 'abitanti', nab, 'celle', coalesce(celle, '[]'::json),
     'pending', coalesce(pend, exists (select 1 from public.world_homes x where x.status = 'pending' and public.w_stesso(x.building_id, x.lat, x.lon, base, p_lat, p_lon))));
 end $$;

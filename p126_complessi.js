@@ -48,4 +48,17 @@ async function cxBox(c){if(!c||c.querySelector('.cxbox'))return;let d=null;try{c
   box.querySelector('[data-cxm]').onclick=()=>{if(v>Math.max(1,occ)){v--;paint();}};box.querySelector('[data-cxp]').onclick=()=>{if(v<60){v++;paint();}};
   box.querySelector('[data-cxs]').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{const{data,error}=await SB.rpc('world_unita_set',{p_n:v});if(error)throw error;toast(data.msg);}catch(x){toast('Non riuscito');}b.disabled=false;};}
 const _houseSheet82=houseSheet;houseSheet=async function(h){const r=await _houseSheet82.apply(this,arguments);try{if(h&&h.home&&S.user){const c=document.querySelector('#sheet.open .sheet-b');if(c)await cxBox(c);}}catch(e){}return r;};
+/* 82b: la forma del palazzo presa subito dalla mappa (disegno e altezza del riquadro toccato): se OpenStreetMap è lenta
+   o non risponde, il server sa lo stesso quanto è grande (world_shape_put senza 'v': quella di OpenStreetMap la sostituisce dopo) */
+const _wFromTile82=wFromTile;wFromTile=function(feats,lat,lon){const r=_wFromTile82.apply(this,arguments);try{if(r)for(const f of feats||[]){const g=f.geometry;const polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+    const hit=polys.find(pl=>pl[0]&&wInRing(pl[0],lon,lat));if(hit){CX.tile={lat:r.lat,lon:r.lon,ring:hit[0],h:+((f.properties||{}).render_height)||0,t:Date.now()};break;}}}catch(e){}return r;};
+async function cxTileShape(lat,lon){try{const T=CX.tile;if(!T||Date.now()-T.t>20000||Math.abs(T.lat-lat)>2e-5||Math.abs(T.lon-lon)>2e-5)return;
+    const k=lat.toFixed(5)+'_'+lon.toFixed(5);try{if(localStorage.getItem('zsh_bg2_'+k))return;}catch(e){}
+    const kx=111320*Math.cos(lat*Math.PI/180),ky=110540;let R=T.ring.slice(0,-1);if(R.length>40){const st=Math.ceil(R.length/40);R=R.filter((_,i)=>i%st===0);}
+    const p=R.map(([x,y])=>[Math.round((x-lon)*kx*10)/10,Math.round((y-lat)*ky*10)/10]);if(p.length<3)return;
+    await SB.rpc('world_shape_put',{p_k:k,p_kind:'geo',p_val:{tile:1,main:{p,lv:T.h>0?Math.max(1,Math.round(T.h/3)):0,b:'',civ:0},near:[],pools:[]}});}catch(e){}}
+const _cxCheck82=cxCheck;cxCheck=async function(bid,lat,lon){await cxTileShape(lat,lon);return _cxCheck82.apply(this,arguments);};
+/* 82b: edificio grande → prezzo più alto, detto chiaramente */
+const _wSheet82b=wSheet;wSheet=async function(){const r=await _wSheet82b.apply(this,arguments);try{const Q=typeof F79!=='undefined'&&F79.q&&F79.q.r;const c=document.querySelector('#sheet.open .sheet-b');
+    if(Q&&+Q.molt>1&&c&&!c.querySelector('.cxmolt')){const b=c.querySelector('button[data-wbuy]');if(b)b.insertAdjacentHTML('beforebegin',`<p class="cxmolt">🏗️ Edificio grande: prezzo ×${String(Q.molt).replace('.',',')} (si compra tutto intero; più è grande, più costa)</p>`);}}catch(e){}return r;};
 </script>

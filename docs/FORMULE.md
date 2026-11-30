@@ -251,3 +251,8 @@ Pista della settimana (`world_pista`, settimana ISO, `world_pista_riscatta`): 50
 - Cuori massimi = min(6, 3 + ⌊grado ÷ 5⌋) (`w_cuori`); 1 torna ogni 30 minuti (`cuori_at`); ricarica con 💎 2 a cuore mancante (`world_cuori_ricarica`).
 - `world_scontro_inizia` rifiuta con 0 cuori. `world_scontro_fine`: perso (o vittoria che non torna) −1 ❤️ (`w_cuori_usa`); abbandonato −1 🔋 energia, se non c'è −1 ❤️.
 - Zombie ferito: `world_zombie_feriti(user, zid)` = vita lasciata (`p_zvita`, mai sotto ⌈25% della vita piena⌉, si tiene la più bassa), vale 6 ore: a `world_scontro_inizia` lo zombie riparte da lì (`zstats.vita`, `vita0` = piena); cancellata alla vittoria.
+
+## 🏗️ Prezzo secondo la grandezza (Fase 82b, migrazione 068)
+- Edificio comprato intero (libero o di un personaggio, non condominio): prezzo = prezzo di zona (`w_price2`, ×1,3 per i personaggi) × `w_prezzo_molt` = superficie della pianta × piani (2 se non si sa) ÷ 180 m², tra 1 e 8 (senza forma ×1). Campo `molt` in `world_quote`.
+- Un appartamento/casa di un condominio o complesso costa il prezzo di zona.
+- Condominio anche dalla forma "house"/"detached": pianta ≥ 250 m² (≥ 400 m² con un piano solo); "terrace" e "semidetached_house" sempre; villette senza piani = 2 piani nella griglia.
