@@ -246,3 +246,8 @@ Pista della settimana (`world_pista`, settimana ISO, `world_pista_riscatta`): 50
 - **Cibo**: 🥫 1 al giorno a testa (`w_squadra_sistema`, ogni notte con `zsh-squadra` e all'apertura della squadra); chi non mangia ha `fame + 1`, a 3 uno se ne va.
 - **Attacco**: `world_squadra_porta(n)` (vale 30 min) → alla partenza (`w_tr_att_squadra`, prima dell'inserimento in `world_attacchi`, solo `kind` 'pvp') 🥫 1 a testa e forza dell'attacco + somma delle loro forze; tornano a fine attacco.
 - **Feriti**: chi perde l'attacco (attaccante con esito 0, vittima con esito > 0) o la casa sfondata dall'orda (`world_orde_esiti.case_cadute`): ⌈10% del gruppo⌉ (almeno 1) feriti per 24 ore (`w_squadra_feriti`).
+
+## ❤️ Cuori negli scontri (Fase 81, migrazione 066 — regole in `w_cuori_cfg`)
+- Cuori massimi = min(6, 3 + ⌊grado ÷ 5⌋) (`w_cuori`); 1 torna ogni 30 minuti (`cuori_at`); ricarica con 💎 2 a cuore mancante (`world_cuori_ricarica`).
+- `world_scontro_inizia` rifiuta con 0 cuori. `world_scontro_fine`: perso (o vittoria che non torna) −1 ❤️ (`w_cuori_usa`); abbandonato −1 🔋 energia, se non c'è −1 ❤️.
+- Zombie ferito: `world_zombie_feriti(user, zid)` = vita lasciata (`p_zvita`, mai sotto ⌈25% della vita piena⌉, si tiene la più bassa), vale 6 ore: a `world_scontro_inizia` lo zombie riparte da lì (`zstats.vita`, `vita0` = piena); cancellata alla vittoria.

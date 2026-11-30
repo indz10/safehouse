@@ -83,7 +83,7 @@ const ARN_QK={l:'◀',r:'▶',up:'▲',dn:'▼',atk:'👊',kick:'🦵'};const AR
 function arnQteZ(k){const g=ARN.g;if(!g||g.qte||!ARN_QSP.includes(k)||Math.random()>.7||performance.now()-(g.qteT||0)<6000)return;g.qteT=performance.now();arnQte('difesa',k);}
 function arnQte(tipo,mk){const g=ARN.g;const n={facile:3,equilibrato:4,difficile:5}[g.diff]||4;const len=tipo==='super'?n+1:n;
   const K=Object.keys(ARN_QK);const seq=[];for(let i=0;i<len;i++){let c;do{c=K[Math.floor(Math.random()*K.length)];}while(seq[i-1]===c);seq.push(c);}
-  const dur=(tipo==='super'?3.2:2.6)-({facile:0,equilibrato:.25,difficile:.5}[g.diff]||0);
+  const dur=((tipo==='super'?3.2:2.6)-({facile:0,equilibrato:.25,difficile:.5}[g.diff]||0))*1.6;/* Fase 81: sequenze più lente */
   g.qte={tipo,mk,seq,i:0,t0:performance.now(),dur};arnSnd(tipo==='super'?'salto':'verso');
   const el=g.A.querySelector('[data-arnqte]');if(!el)return;let nuovo=false;try{nuovo=!localStorage.getItem('zsh_qte');localStorage.setItem('zsh_qte','1');}catch(e){}
   el.className='arnqte on '+tipo;el.innerHTML=`<b>${tipo==='super'?'🔥 SUPER COMBO!':'🛡️ DIFENDITI!'}</b><small>${nuovo?'Premi questi tasti in ordine, prima che la barra finisca':tipo==='super'?'Premi la sequenza':'Premi la sequenza per parare'}</small>
@@ -126,7 +126,7 @@ function arnApri(d){try{if(typeof LENTE!=='undefined'&&LENTE.on)lenteClose();}ca
   ['gesturestart','gesturechange'].forEach(k=>A.addEventListener(k,e=>e.preventDefault()));A.addEventListener('dblclick',e=>e.preventDefault());
   const rot=()=>{const r=A.querySelector('[data-arnrot]');if(r)r.classList.toggle('on',innerHeight>innerWidth&&!g.rotOk);arnSize();};g.rot=rot;addEventListener('resize',rot);rot();
   A.querySelector('[data-arnrotok]').onclick=()=>{g.rotOk=1;rot();};
-  A.querySelector('[data-arnx]').onclick=()=>{if(g.fine)return;if(confirm('Scappare? Lo scontro conta come perso e non ricevi premi.'))arnFine('abbandonato');};
+  A.querySelector('[data-arnx]').onclick=()=>{if(g.fine)return;if(confirm('Scappare? Costa 1 energia (senza energia −1 ❤️). Lo zombie resta ferito: puoi tornare a finirlo.'))arnFine('abbandonato');};
   A.querySelectorAll('[data-arnk]').forEach(b=>{const k=b.dataset.arnk;
     const tieni=k==='l'||k==='r'||k==='blk'||k==='dn';const giu=e=>{e.preventDefault();b.classList.add('pr');if(g.qte){arnQteIn(k);return;}if(tieni)g.k[k]=1;else arnAzione(k);};
     const su=e=>{e.preventDefault();if(tieni)g.k[k]=0;b.classList.remove('pr');};
@@ -140,7 +140,7 @@ function arnApri(d){try{if(typeof LENTE!=='undefined'&&LENTE.on)lenteClose();}ca
   g.raf=requestAnimationFrame(arnLoop);}
 function arnAnn(t,ms,dopo,cl){const g=ARN.g;if(!g)return;const el=g.A.querySelector('[data-arnann]');el.className='arnann on '+(cl||'');el.textContent=t;try{sfx&&sfx('boom');}catch(e){}
   clearTimeout(g.annT);g.annT=setTimeout(()=>{el.className='arnann';dopo&&dopo();},ms);}
-function arnSize(){const g=ARN.g;if(!g)return;const c=g.cv,r=c.parentNode.getBoundingClientRect(),dp=Math.min(2,devicePixelRatio||1);c.width=Math.max(1,r.width*dp);c.height=Math.max(1,r.height*dp);c.style.width='100%';c.style.height='100%';g.sz=r.width+'x'+r.height;}
+function arnSize(){const g=ARN.g;if(!g)return;const c=g.cv,r=c.parentNode.getBoundingClientRect(),dp=Math.min(r.width>r.height?1.5:2,devicePixelRatio||1);g.mN=0;c.width=Math.max(1,r.width*dp);c.height=Math.max(1,r.height*dp);c.style.width='100%';c.style.height='100%';g.sz=r.width+'x'+r.height;}
 // danno di un colpo come sul server (w_arena_danno): forza × 1,5 − difesa × 0,6, almeno 1
 function arnDanno(f,d){return Math.max(1,Math.round(f*1.5-d*.6));}
 const arnPX=x=>24+x*3.36;
@@ -189,7 +189,7 @@ function arnColpisci(a,b,mv,io){const g=ARN.g;const dir=a.dir;let dn=Math.round(
   if(!g.furia&&g.z.hp>0&&g.z.hp/g.z.hp0<.35){g.furia=true;g.zvel*=1.3;g.txt={t:'😡 FURIA!',l:1};}
   if(b.hp<=0)arnFineRound(io?'p':'z');}
 // fine di un round: al meglio di 3 (2 round vinti)
-function arnFineRound(chi){const g=ARN.g;if(!g.via)return;g.via=false;const p=g.p,z=g.z;(chi==='p'?z:p).ko=true;(chi==='p'?z:p).stun=9;g.slow=.25;if(!g.rid){g.flash=.3;g.zp=.25;g.shake=.5;for(let i=0;i<3;i++)g.fx.push({x:arnPX((chi==='p'?z:p).x),y:AGY-45,vx:0,vy:0,t:.3+i*.12,k:'ring',r:20+i*14,c:i%2?'#ffe66d':'#ff3d00'});}if(g.qte){g.qte=null;const q=g.A.querySelector('[data-arnqte]');if(q)q.className='arnqte';}arnSnd('ko');g.proj=[];g.vinti[chi]++;
+function arnFineRound(chi){const g=ARN.g;if(!g.via)return;g.zmin=Math.min(g.zmin==null?1e9:g.zmin,Math.max(0,g.z.hp));g.via=false;const p=g.p,z=g.z;(chi==='p'?z:p).ko=true;(chi==='p'?z:p).stun=9;g.slow=.25;if(!g.rid){g.flash=.3;g.zp=.25;g.shake=.5;for(let i=0;i<3;i++)g.fx.push({x:arnPX((chi==='p'?z:p).x),y:AGY-45,vx:0,vy:0,t:.3+i*.12,k:'ring',r:20+i*14,c:i%2?'#ffe66d':'#ff3d00'});}if(g.qte){g.qte=null;const q=g.A.querySelector('[data-arnqte]');if(q)q.className='arnqte';}arnSnd('ko');g.proj=[];g.vinti[chi]++;
   const set=k=>{const el=g.A.querySelector(`[data-arnrd="${k}"]`);if(el)el.textContent='●'.repeat(g.vinti[k])+'○'.repeat(2-g.vinti[k]);};set('p');set('z');
   const v=window.__arnVeloce;if(g.vinti[chi]>=2){arnAnn('K.O.',v?80:1300,()=>arnFine(chi==='p'?'vinto':'perso'),'ko');return;}
   arnAnn(g.tempo<=0?'TEMPO!':'K.O.',v?60:1200,()=>{g.round++;g.slow=1;Object.assign(p,arnF(24,1,p.hp0));Object.assign(z,arnF(76,-1,z.hp0));g.furia=false;g.zvel=9+g.d.zombie.agilita*1.2;g.tempo=ARN_ROUND;g.combo.n=0;g.seq=[];arnBarre();
@@ -333,7 +333,7 @@ function arnFighter(x,F,zom,T){const g=ARN.g;const P=arnPosa(F,zom,T);const sc=z
   if(P.fuoco){for(let i=0;i<8;i++){x.fillStyle=['#ffe66d','#ff9f1c','#ff3d00'][i%3];const r=3+((i*7+Math.floor(T*30))%5);x.fillRect(h1[0]-r/2+Math.sin(i+T*20)*3,h1[1]-i*3-r,r,r);}}
   x.restore();}
 function arnDraw(T){const g=ARN.g,c=g.cv,M=g.ctx,x=g.o;if(!c.width)return;
-  {const r=c.parentNode.getBoundingClientRect();if(r.width+'x'+r.height!==g.sz)arnSize();} // il telefono girato: rimisura sempre (su iPhone il resize arriva prima della nuova misura)
+  if(!g.mN||--g.mN<=0){g.mN=20;const r=c.parentNode.getBoundingClientRect();if(r.width+'x'+r.height!==g.sz)arnSize();const rr=c.getBoundingClientRect();g.lay={kd:c.width/Math.max(1,rr.width),vh:document.documentElement.clientHeight||innerHeight,h:rr.height,top:rr.top};} // Fase 81: misure ogni 20 fotogrammi (prima a ogni fotogramma: scatti in orizzontale); il telefono girato si rimisura lo stesso
   x.imageSmoothingEnabled=false;x.drawImage(g.bg,0,0);
   // insegna al neon che lampeggia e fuoco del bidone
   const on=g.rid||Math.floor(T*3)%7!==0;x.fillStyle=on?'#ff3df2':'#5a1a5a';x.font='bold 11px monospace';x.textAlign='left';x.fillText('ZOMBIE BAR',40,AGY-96);
@@ -362,21 +362,21 @@ function arnDraw(T){const g=ARN.g,c=g.cv,M=g.ctx,x=g.o;if(!c.width)return;
   if(g.txt){x.font='bold 18px monospace';x.textAlign='center';x.fillStyle='#000';x.fillText(g.txt.t,ALW/2+2,62);x.fillStyle='#ffe66d';x.fillText(g.txt.t,ALW/2,60);}
   if(g.flash>0){x.fillStyle='#ffffff55';x.fillRect(0,0,ALW,ALH);}
   // ingrandimento a pixel, con le bande nere
-  M.imageSmoothingEnabled=false;const sky=M.createLinearGradient(0,0,0,c.height);sky.addColorStop(0,'#12062a');sky.addColorStop(.7,'#4a1250');sky.addColorStop(1,'#160a24');M.fillStyle=sky;M.fillRect(0,0,c.width,c.height);
+  M.imageSmoothingEnabled=false;if(!g.sky||g.skyH!==c.height){g.skyH=c.height;g.sky=M.createLinearGradient(0,0,0,c.height);g.sky.addColorStop(0,'#12062a');g.sky.addColorStop(.7,'#4a1250');g.sky.addColorStop(1,'#160a24');}M.fillStyle=g.sky;M.fillRect(0,0,c.width,c.height);
   const a=arnPX(g.p.x),b=arnPX(g.z.x),mid=(a+b)/2,dist=Math.abs(a-b);
   // orizzontale: i lottatori interi nella parte alta (terreno al 62% dell'altezza), i tasti sotto non li coprono
-  const rr=c.getBoundingClientRect(),kd=c.width/Math.max(1,rr.width),vh=document.documentElement.clientHeight||innerHeight;const Hv=Math.max(60,Math.min(rr.height,vh-Math.max(0,rr.top)))*kd;
+  const L=g.lay,kd=L.kd,vh=L.vh;const Hv=Math.max(60,Math.min(L.h,vh-Math.max(0,L.top)))*kd;
   const oriz=c.width>Hv;const sT=oriz?Math.min(Hv*.6/112,c.width/(dist+190)):Math.min(c.height/(ALH*.62),c.width/(dist+150));g.cs=g.cs?g.cs+(sT-g.cs)*.08:sT;g.zp=Math.max(0,(g.zp||0)*.9);const s=g.cs*(1+(g.zp||0)),w=ALW*s,h=ALH*s;
   let ox=c.width/2-mid*s;if(w>c.width)ox=Math.min(0,Math.max(c.width-w,ox));else ox=(c.width-w)/2;
   if(g.shake>0)ox+=(Math.random()-.5)*10;const oy=(oriz?Hv*.62-AGY*s:c.height-h)+(g.shake>0?(Math.random()-.5)*6:0);M.drawImage(g.off,ox,oy,w,h);
   if(oy+h<c.height){M.fillStyle='#160a24';M.fillRect(0,oy+h,c.width,c.height-oy-h);}
   if(w<c.width){M.fillStyle='#160a24';M.fillRect(0,oy+(AGY-14)*s,ox,c.height);M.fillRect(ox+w,oy+(AGY-14)*s,c.width-ox-w,c.height);}
   // poca vita: bordo rosso che pulsa; SUPER pieno: bordo arancio; super combo e K.O.: lampo colorato
-  const vig=(col,al)=>{const gr=M.createRadialGradient(c.width/2,c.height/2,Math.min(c.width,c.height)*.35,c.width/2,c.height/2,Math.max(c.width,c.height)*.7);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,col.replace('A',al));M.fillStyle=gr;M.fillRect(0,0,c.width,c.height);};
+  const vig=(col,al)=>{const k=c.width+'x'+c.height+col;g.vg=g.vg||{};let gr=g.vg[k];if(!gr){gr=g.vg[k]=M.createRadialGradient(c.width/2,c.height/2,Math.min(c.width,c.height)*.35,c.width/2,c.height/2,Math.max(c.width,c.height)*.7);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,col.replace('A','1'));}M.globalAlpha=Math.max(0,Math.min(1,al));M.fillStyle=gr;M.fillRect(0,0,c.width,c.height);M.globalAlpha=1;};
   if(!g.rid){if(g.p.hp/g.p.hp0<.3&&!g.p.ko)vig('rgba(220,20,20,A)',.35+Math.sin(T*6)*.2);else if(g.super>=100)vig('rgba(255,140,0,A)',.25+Math.sin(T*5)*.1);
     if(g.flash>0){M.fillStyle=`rgba(255,240,200,${Math.min(.25,g.flash*1.5)})`;M.fillRect(0,0,c.width,c.height);}}}
 async function arnFine(esito){const g=ARN.g;if(!g||g.fine)return;g.fine=true;cancelAnimationFrame(g.raf);let r=null;
-  try{const{data,error}=await SB.rpc('world_scontro_fine',{p_id:g.id,p_esito:esito,p_colpi:g.colpi});if(error)throw error;r=data;}catch(e){r={ok:false,msg:'Collegamento perso: lo scontro non è stato salvato'};}
+  try{const{data,error}=await SB.rpc('world_scontro_fine',{p_id:g.id,p_esito:esito,p_colpi:g.colpi,p_zvita:Math.max(0,Math.round(Math.min(g.zmin==null?1e9:g.zmin,g.z.hp)))});if(error)throw error;r=data;}catch(e){r={ok:false,msg:'Collegamento perso: lo scontro non è stato salvato'};}
   const v=r&&r.vinto;const res=g.A.querySelector('.arnres')||document.createElement('div');res.className='arnres';
   res.innerHTML=`<div class="arnrc"><b class="disp">${v?'🏆 Vittoria!':esito==='abbandonato'?'🏃 Sei scappato':'💀 Sconfitta'}</b>
     ${v?`<p>${r.ic||g.d.zombie.ic} ${esc(r.nome||'')} abbattuto${r.nuovo?' · 📖 nuovo nella Zombipedia':''}</p><div class="arnpremi"><span>⭐ +${r.xp} XP</span>${r.legno?`<span>🪵 +${r.legno}</span>`:''}${r.cibo?`<span>🥫 +${r.cibo}</span>`:''}${r.carb?`<span>⛽ +${r.carb}</span>`:''}${r.mattoni?`<span>🧱 +${r.mattoni}</span>`:''}${r.gemme?`<span>💎 +${r.gemme}</span>`:''}${r.piastrine?`<span>🎖️ +${r.piastrine}</span>`:''}</div>${r.gemme_max!=null?`<p class="muted" style="font-size:12px">💎 dal Gioco oggi: ${r.gemme_oggi}/${r.gemme_max}${r.gemme_oggi>=r.gemme_max?' · tetto raggiunto, domani si riparte':''} · <a href="#" data-arnpista>🎖️ Pista della settimana</a></p>`:''}${r.case_difese?`<p class="arncasa">🏠 Zombie vicino a casa: +2 alla difesa ${r.case_difese>1?'di '+r.case_difese+' tue case':'della tua casa'} per l’orda delle ${esc(r.orda||'')}:00</p>`:''}${r.salito?`<p>🎖️ Sei salito al grado ${r.grado}!</p>`:''}`
