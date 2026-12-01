@@ -258,6 +258,13 @@ Pista della settimana (`world_pista`, settimana ISO, `world_pista_riscatta`): 50
 - Sconfitta: −1 ❤️ e si riparte da quell'avversario (ferito, `world_zombie_feriti` con chiave `<zid>#<seq>`). Fuga fra uno e l'altro (`world_incontro_fuggi`): 1 energia, senza energia −1 ❤️; i premi presi restano. Uno scontro perso, abbandonato o scaduto si riprende finché lo zombie c'è (prima non si poteva).
 - Ripulito tutto (una volta): branco ⭐ 25 + 🪵🥫 8 + ⛽ 4 + 💎 1; gruppo ⭐ 30 + 🪵🥫 10 + ⛽ 5 + 🧱 10 + 💎 1; nido ⭐ 80 + 🪵🥫 20 + ⛽ 10 + 🧱 30 + 💎 2 (gemme dentro il tetto del Gioco).
 
+## 🏚️ Case infestate (Fase 84, migrazione 070 — regole in `w_inf_cfg`)
+- Niente superstiti simulati (`w_is_npc` = falso): niente +30%, niente 🤖.
+- Posto = `b:<edificio>` (casa intera) o `b:<palazzo>~a<n>` (appartamento, `w_app_posto`: quello che hai liberato tu, se non è comprato, altrimenti il primo numero non comprato e non liberato da altri nelle ultime 24 ore).
+- Sorpresa (`w_sorpresa(posto, ciclo)`, seme `inf:<posto>:<ciclo>`): 17 su 100 infestate, di queste 1 su 3 🪺 nidiata (3–5 zombie: comuni 70% / non comuni 30%, l'ultimo di rarità 3) e 2 su 3 🧟 guardiano (`w_guardiano(posto@ciclo)`); le altre vuote.
+- Provviste: 🥫 10–30, 🪵 10–30, ⛽ 0–15 dal seme; nidiata ×1,5; appartamento (condominio) ×0,5; edificio intero × grandezza (`molt` di `world_quote`, max ×3). Fissate a `world_guardiano`, prese con `world_casa_provviste` (una volta per ciclo, solo chi ha liberato, max 5 case al giorno, dentro il tetto di `w_res`).
+- Liberata all'ultimo avversario (`world_scontro_fine`, `world_infestazioni.liberata_at/da`): 24 ore di precedenza per comprare; 🔦 esplorazione 1 energia, vale 24 ore (`world_esplorazioni`); dopo 3 giorni senza acquisto il ciclo cresce (`w_inf_stato`): nuova sorpresa, nuove provviste.
+
 ## 🏗️ Prezzo secondo la grandezza (Fase 82b, migrazione 068)
 - Edificio comprato intero (libero o di un personaggio, non condominio): prezzo = prezzo di zona (`w_price2`, ×1,3 per i personaggi) × `w_prezzo_molt` = superficie della pianta × piani (2 se non si sa) ÷ 180 m², tra 1 e 8 (senza forma ×1). Campo `molt` in `world_quote`.
 - Un appartamento/casa di un condominio o complesso costa il prezzo di zona.

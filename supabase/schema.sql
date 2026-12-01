@@ -414,6 +414,28 @@ CREATE FUNCTION public.w_ancora(p_user uuid, p_aid bigint) RETURNS TABLE(lat dou
   order by public.w_dist_alleanza(p_aid, c.lat, c.lon) limit 1; $$;
 
 --
+-- Name: w_app_posto(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_app_posto(p_user uuid, p_base text) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare k jsonb := public.w_inf_cfg(); n int; p text;
+begin
+  select i.posto into p from public.world_infestazioni i
+   where i.posto like 'b:' || p_base || '~a%' and i.liberata_da = p_user and i.liberata_at > now() - make_interval(hours => (k->>'precedenza_ore')::int)
+     and not exists (select 1 from public.world_buildings b where b.building_id = substr(i.posto, 3) and b.owner is not null)
+   order by i.liberata_at desc limit 1;
+  if p is not null then return p; end if;
+  select min(g) into n from generate_series(2, 400) g
+   where not exists (select 1 from public.world_buildings b where b.building_id = p_base || '~a' || g and b.owner is not null)
+     and not exists (select 1 from public.world_infestazioni i where i.posto = 'b:' || p_base || '~a' || g and i.liberata_da <> p_user
+                       and i.liberata_at > now() - make_interval(hours => (k->>'precedenza_ore')::int));
+  return 'b:' || p_base || '~a' || coalesce(n, 2);
+end $$;
+
+--
 -- Name: world_buildings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2174,14 +2196,71 @@ CREATE FUNCTION public.w_incontri_cfg() RETURNS jsonb
       'nido',   jsonb_build_object('xp', 80, 'res', 20, 'mattoni', 30, 'gemme', 2))); $$;
 
 --
+-- Name: w_inf_cfg(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_inf_cfg() RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select jsonb_build_object(
+    'infestate_pct', 17, 'nidiata_su3', 1,          -- circa 1 casa su 6 infestata; fra le infestate 1 su 3 nidiata
+    'nidiata', jsonb_build_array(3, 5),             -- quanti zombie in una nidiata (l'ultimo è il capo)
+    'cibo', jsonb_build_array(10, 30), 'legno', jsonb_build_array(10, 30), 'carb', jsonb_build_array(0, 15),
+    'nidiata_molt', 1.5, 'appart_molt', 0.5, 'edificio_molt_max', 3,
+    'esplora_energia', 1, 'esplora_ore', 24, 'precedenza_ore', 24, 'reinfesta_giorni', 3, 'provviste_giorno', 5); $$;
+
+--
+-- Name: w_inf_molt(json); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_inf_molt(p_q json) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select case when coalesce((p_q->>'condo')::boolean, false) then (public.w_inf_cfg()->>'appart_molt')::numeric
+              else least((public.w_inf_cfg()->>'edificio_molt_max')::numeric, greatest(1, coalesce((p_q->>'molt')::numeric, 1))) end; $$;
+
+--
+-- Name: w_inf_posto(uuid, text, json); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_inf_posto(p_user uuid, p_bid text, p_q json) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select case when coalesce((p_q->>'appart')::boolean, false) then public.w_app_posto(p_user, split_part(p_bid, '~', 1))
+              else 'b:' || p_bid end; $$;
+
+--
+-- Name: w_inf_stato(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_inf_stato(p_posto text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare k jsonb := public.w_inf_cfg(); r public.world_infestazioni; sp jsonb;
+begin
+  select * into r from public.world_infestazioni where posto = p_posto for update;
+  if r.posto is not null and r.liberata_at is not null and r.liberata_at < now() - make_interval(days => (k->>'reinfesta_giorni')::int)
+     and not exists (select 1 from public.world_buildings b where b.building_id = substr(p_posto, 3) and b.owner is not null) then
+    update public.world_infestazioni set ciclo = ciclo + 1, liberata_at = null, liberata_da = null, provviste = null, prese_at = null, prese_da = null
+      where posto = p_posto returning * into r;
+  end if;
+  sp := public.w_sorpresa(p_posto, coalesce(r.ciclo, 0));
+  return sp || jsonb_build_object('posto', p_posto, 'ciclo', coalesce(r.ciclo, 0),
+    'liberata', r.liberata_at is not null, 'liberata_at', r.liberata_at, 'liberata_da', r.liberata_da,
+    'fino', r.liberata_at + make_interval(hours => (k->>'precedenza_ore')::int),
+    'prese', r.prese_at is not null, 'provviste_lib', r.provviste,
+    'infestata', sp->>'sorpresa' <> 'vuota' and r.liberata_at is null);
+end $$;
+
+--
 -- Name: w_is_npc(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
 CREATE FUNCTION public.w_is_npc(p_bid text) RETURNS boolean
     LANGUAGE sql IMMUTABLE
-    AS $$
-  select get_byte(decode(md5('npc' || p_bid), 'hex'), 0) < 42;
-$$;
+    AS $$ select false; $$;
 
 --
 -- Name: w_km(double precision, double precision, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
@@ -2781,6 +2860,16 @@ CREATE FUNCTION public.w_price2(p_user uuid, p_lat double precision, p_lon doubl
 $$;
 
 --
+-- Name: w_prov_scala(jsonb, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_prov_scala(p jsonb, m numeric) RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select jsonb_build_object('cibo', round(coalesce((p->>'cibo')::int, 0) * m)::int, 'legno', round(coalesce((p->>'legno')::int, 0) * m)::int,
+                            'carb', round(coalesce((p->>'carb')::int, 0) * m)::int); $$;
+
+--
 -- Name: w_pvp_cfg(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3265,6 +3354,39 @@ CREATE FUNCTION public.w_slot_t(p_slot text) RETURNS timestamp with time zone
     AS $$
   select (to_timestamp(p_slot, 'YYYY-MM-DD-HH24')::timestamp) at time zone 'Europe/Rome';
 $$;
+
+--
+-- Name: w_sorpresa(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_sorpresa(p_posto text, p_ciclo integer) RETURNS jsonb
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'public'
+    AS $$
+declare k jsonb := public.w_inf_cfg(); h bigint := abs(hashtext('inf:' || p_posto || ':' || p_ciclo)); s bigint; n int; l jsonb; i int; g json; m numeric := 1; sp text;
+begin
+  if h % 100 >= (k->>'infestate_pct')::int then sp := 'vuota';
+  elsif (h / 100) % 3 < (k->>'nidiata_su3')::int then sp := 'nidiata';
+  else sp := 'guardiano'; end if;
+  if sp = 'vuota' then return jsonb_build_object('sorpresa', 'vuota'); end if;
+  if sp = 'guardiano' then
+    g := public.w_guardiano(p_posto || '@' || p_ciclo); l := jsonb_build_array(g->>'tipo');
+  else
+    n := (k->'nidiata'->>0)::int + (h / 300) % ((k->'nidiata'->>1)::int - (k->'nidiata'->>0)::int + 1);
+    l := '[]'::jsonb; i := 1;
+    while jsonb_array_length(l) < n - 1 loop
+      s := abs(hashtext('infm:' || p_posto || ':' || p_ciclo || ':' || i));
+      l := l || to_jsonb(public.w_zm_tipo_rar(case when s % 100 < 70 then 1 else 2 end, s / 100)); i := i + 1;
+    end loop;
+    l := l || to_jsonb(public.w_zm_tipo_rar(3, h / 7000));
+    m := (k->>'nidiata_molt')::numeric;
+  end if;
+  return jsonb_build_object('sorpresa', sp, 'tipo', l->>0, 'lista', l, 'n', jsonb_array_length(l),
+    'provviste', jsonb_build_object(
+      'cibo', round(((k->'cibo'->>0)::int + (h / 11) % ((k->'cibo'->>1)::int - (k->'cibo'->>0)::int + 1)) * m)::int,
+      'legno', round(((k->'legno'->>0)::int + (h / 13) % ((k->'legno'->>1)::int - (k->'legno'->>0)::int + 1)) * m)::int,
+      'carb', round(((k->'carb'->>0)::int + (h / 17) % ((k->'carb'->>1)::int - (k->'carb'->>0)::int + 1)) * m)::int));
+end $$;
 
 --
 -- Name: w_sped_calc(numeric, jsonb, jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
@@ -5161,28 +5283,37 @@ CREATE FUNCTION public.world_buy(p_bid text, p_lat double precision, p_lon doubl
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare me uuid := auth.uid(); q json; price int; got text; n int;
+declare me uuid := auth.uid(); q json; price int; got text; v_posto text; s jsonb; g json;
 begin
   p_bid := public.w_canon(split_part(p_bid, '~', 1), p_lat, p_lon);
   if me is null then return json_build_object('ok',false,'msg','Accedi per comprare'); end if;
   perform public.w_cleanup();
-  -- 🧟 prima il guardiano: la casa va liberata nel picchiaduro (vale 24 ore)
-  if not public.w_liberata(me, 'b:' || p_bid) then
-    return json_build_object('ok', false, 'guardiano', public.w_guardiano('b:' || p_bid), 'target', 'b:' || p_bid,
-      'msg', '🧟 La casa è infestata: batti prima il suo guardiano'); end if;
   q := public.world_quote(p_bid, p_lat, p_lon);
+  if q->>'status' = 'free' or coalesce((q->>'appart')::boolean, false) then
+    v_posto := public.w_inf_posto(me, p_bid, q); s := public.w_inf_stato(v_posto);
+    if (s->>'infestata')::boolean then
+      select json_build_object('tipo', t.k, 'nome', t.nome, 'ic', t.ic, 'rar', t.rar) into g from public.w_zm_tipi() t where t.k = s->>'tipo';
+      return json_build_object('ok', false, 'guardiano', g, 'target', v_posto, 'sorpresa', s->>'sorpresa',
+        'nidiata', case when s->>'sorpresa' = 'nidiata' then json_build_object('n', s->'n', 'lista', s->'lista') end,
+        'msg', case when s->>'sorpresa' = 'nidiata' then format('🪺 Sorpresa: dentro c’è una nidiata di %s zombie!', s->'n') else '🧟 Sorpresa: la casa è infestata!' end);
+    end if;
+    if (s->>'liberata')::boolean and (s->>'liberata_da') <> me::text and (s->>'fino')::timestamptz > now() then
+      return json_build_object('ok', false, 'msg', format('🔒 L’ha liberata @%s: ha la precedenza fino alle %s', public.w_nick((s->>'liberata_da')::uuid),
+        to_char((s->>'fino')::timestamptz at time zone 'Europe/Rome', 'HH24:MI'))); end if;
+  end if;
   if not (q->>'can')::boolean then return json_build_object('ok',false,'msg',coalesce(nullif(q->>'why',''),'Non disponibile: qui abita qualcuno')); end if;
   price := (q->>'price')::int;
   if (q->>'appart')::boolean then
-    -- 🏢 appartamento nel condominio: una riga nuova "<palazzo>~a<n>"
+    -- 🏢 appartamento nel condominio: la riga "<palazzo>~a<n>" del posto che tocca a me (ogni appartamento è a sé)
     perform pg_advisory_xact_lock(hashtext('appart:' || p_bid));
     if exists (select 1 from public.w_appart(p_bid) a where a.owner = me) then return json_build_object('ok',false,'msg','Hai già un appartamento qui'); end if;
-    select coalesce(max(nullif(regexp_replace(split_part(b.building_id, '~a', 2), '\D', '', 'g'), '')::int), 1) + 1 into n
-      from public.world_buildings b where b.building_id like p_bid || '~%';
-    got := p_bid || '~a' || n;
+    got := substr(v_posto, 3);
+    if exists (select 1 from public.world_buildings b where b.building_id = got and b.owner is not null) then
+      return json_build_object('ok',false,'msg','Qualcuno ha appena comprato questo appartamento: riprova'); end if;
     update public.world_wallet set mattoni = mattoni - price where user_id = me and mattoni >= price;
     if not found then return json_build_object('ok',false,'msg','Mattoni insufficienti'); end if;
-    insert into public.world_buildings(building_id, lat, lon, owner, paid, bought_at) values (got, p_lat, p_lon, me, price, now());
+    insert into public.world_buildings(building_id, lat, lon, owner, paid, bought_at) values (got, p_lat, p_lon, me, price, now())
+      on conflict (building_id) do update set owner = me, paid = price, bought_at = now();
     insert into public.world_log(user_id, delta, reason, ref, seen) values (me, -price, 'Appartamento comprato', got, true);
     return json_build_object('ok',true,'msg','Appartamento comprato: ora hai casa anche in questo condominio','price',price,'appart',true,'bid',got);
   end if;
@@ -5395,6 +5526,54 @@ begin
       'inizio', c.inizio, 'tipo', c.tipo, 'def_kind', c.def_kind, 'def_level', c.def_level,
       'accelera', greatest(5, ceil(greatest(0, ceil(extract(epoch from c.fine - now()) / 60))::numeric / (public.w_pvp_cfg()->>'acc_min')::int))) order by c.fine)
     from public.world_cantieri c where c.user_id = me and c.stato = 'lavori'), '[]'::json));
+end $$;
+
+--
+-- Name: world_casa_info(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_casa_info(p_bid text, p_lat double precision, p_lon double precision) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); q json; v_posto text; s jsonb; e public.world_esplorazioni; k jsonb := public.w_inf_cfg(); mia boolean;
+begin
+  if me is null or p_bid is null then return json_build_object('ok', false); end if;
+  if position('~' in p_bid) = 0 then p_bid := public.w_canon(p_bid, p_lat, p_lon); end if;
+  q := public.world_quote(p_bid, p_lat, p_lon);
+  if not (q->>'status' = 'free' or coalesce((q->>'appart')::boolean, false)) then return json_build_object('ok', true, 'conta', false); end if;
+  v_posto := public.w_inf_posto(me, p_bid, q); s := public.w_inf_stato(v_posto);
+  select * into e from public.world_esplorazioni x where x.user_id = me and x.posto = v_posto and x.ciclo = (s->>'ciclo')::int
+     and x.at > now() - make_interval(hours => (k->>'esplora_ore')::int);
+  mia := (s->>'liberata_da') = me::text;
+  return json_build_object('ok', true, 'conta', true, 'posto', v_posto, 'appart', coalesce((q->>'condo')::boolean, false),
+    'esplorata', case when e.user_id is not null then json_build_object('sorpresa', s->>'sorpresa', 'lista', s->'lista', 'n', s->'n',
+        'provviste', case when s->>'sorpresa' = 'vuota' then null else public.w_prov_scala(s->'provviste', public.w_inf_molt(q)) end) end,
+    'liberata', (s->>'liberata')::boolean, 'mia', mia, 'da_nick', case when (s->>'liberata')::boolean and not mia then public.w_nick((s->>'liberata_da')::uuid) end,
+    'fino', s->>'fino', 'prese', (s->>'prese')::boolean, 'provviste', case when mia then s->'provviste_lib' end,
+    'energia', (select energia from public.world_superstite where user_id = me), 'esplora_energia', (k->>'esplora_energia')::int);
+end $$;
+
+--
+-- Name: world_casa_provviste(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_casa_provviste(p_posto text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); p jsonb; got json; k jsonb := public.w_inf_cfg(); day text := to_char(now() at time zone 'Europe/Rome', 'YYYY-MM-DD'); n int; w public.world_wallet;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  w := public.w_wallet(me); n := coalesce((w.caps->>('prov:' || day))::int, 0);
+  if n >= (k->>'provviste_giorno')::int then return json_build_object('ok', false, 'msg', format('Oggi hai già svuotato %s case: le provviste di questa restano qui fino a domani', n)); end if;
+  update public.world_infestazioni set prese_at = now(), prese_da = me
+   where posto = p_posto and liberata_da = me and liberata_at is not null and prese_at is null returning provviste into p;
+  if p is null then return json_build_object('ok', false, 'msg', 'Le provviste di questa casa le hai già prese (o non l’hai liberata tu)'); end if;
+  got := public.w_res(me, coalesce((p->>'legno')::int, 0), coalesce((p->>'cibo')::int, 0), coalesce((p->>'carb')::int, 0));
+  update public.world_wallet set caps = jsonb_set(caps, array['prov:' || day], to_jsonb(n + 1)) where user_id = me;
+  return json_build_object('ok', true, 'legno', (got->>'legno')::int, 'cibo', (got->>'cibo')::int, 'carb', (got->>'carb')::int,
+    'msg', format('🎒 Provviste prese: 🥫 %s · 🪵 %s · ⛽ %s', got->>'cibo', got->>'legno', got->>'carb'));
 end $$;
 
 --
@@ -6383,6 +6562,37 @@ begin
 end $$;
 
 --
+-- Name: world_esplora_casa(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_esplora_casa(p_bid text, p_lat double precision, p_lon double precision) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); q json; v_posto text; s jsonb; k jsonb := public.w_inf_cfg(); su public.world_superstite; en int := (public.w_inf_cfg()->>'esplora_energia')::int;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if position('~' in p_bid) = 0 then p_bid := public.w_canon(p_bid, p_lat, p_lon); end if;
+  q := public.world_quote(p_bid, p_lat, p_lon);
+  if not (q->>'status' = 'free' or coalesce((q->>'appart')::boolean, false)) then return json_build_object('ok', false, 'msg', 'Qui non c’è niente da esplorare'); end if;
+  v_posto := public.w_inf_posto(me, p_bid, q); s := public.w_inf_stato(v_posto);
+  if (s->>'liberata')::boolean then return json_build_object('ok', false, 'msg', 'È già stata liberata: dentro non c’è più nessuno'); end if;
+  if not exists (select 1 from public.world_esplorazioni x where x.user_id = me and x.posto = v_posto and x.ciclo = (s->>'ciclo')::int
+                   and x.at > now() - make_interval(hours => (k->>'esplora_ore')::int)) then
+    su := public.w_sup(me);
+    if su.energia < en then return json_build_object('ok', false, 'msg', format('Serve %s energia: si ricarica da sola', en)); end if;
+    update public.world_superstite set energia = energia - en, energia_at = case when energia >= public.w_en_max(abil) then now() else energia_at end where user_id = me;
+    insert into public.world_esplorazioni(user_id, posto, ciclo, at) values (me, v_posto, (s->>'ciclo')::int, now())
+      on conflict (user_id, posto) do update set ciclo = excluded.ciclo, at = now();
+  end if;
+  return json_build_object('ok', true, 'posto', v_posto, 'sorpresa', s->>'sorpresa', 'lista', s->'lista', 'n', s->'n',
+    'provviste', case when s->>'sorpresa' = 'vuota' then null else public.w_prov_scala(s->'provviste', public.w_inf_molt(q)) end,
+    'msg', case s->>'sorpresa' when 'vuota' then '🔦 Dentro non c’è nessuno: puoi comprarla subito'
+                               when 'guardiano' then '🔦 C’è un guardiano: dovrai batterlo per liberarla'
+                               else format('🔦 C’è una nidiata di %s zombie: li affronterai uno alla volta', s->'n') end);
+end $$;
+
+--
 -- Name: world_esplora_dove(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6780,32 +6990,50 @@ CREATE FUNCTION public.world_guardiano(p_target text, p_diff text, p_lat double 
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare me uuid := auth.uid(); c jsonb := public.w_arena_cfg(); gd json; s public.world_superstite; g int; liv int; nid bigint; sc public.world_scontri;
+declare me uuid := auth.uid(); c jsonb := public.w_arena_cfg(); gd json; su public.world_superstite; g int; liv int; nid bigint; sc public.world_scontri;
   la double precision := p_lat; lo double precision := p_lon; v_zid text := 'g:' || p_target; w public.world_wallet;
-  day text := to_char(now() at time zone 'Europe/Rome', 'YYYY-MM-DD'); n int;
+  day text := to_char(now() at time zone 'Europe/Rome', 'YYYY-MM-DD'); n int; s jsonb; l jsonb; v_inc text := 'singolo'; sq int := 1; q json;
 begin
   if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
   if p_target !~ '^(b|p):' then return json_build_object('ok', false, 'msg', 'Posto non valido'); end if;
   if coalesce(p_diff, '') not in ('facile','equilibrato','difficile') then p_diff := 'equilibrato'; end if;
-  if public.w_liberata(me, p_target) then return json_build_object('ok', true, 'liberata', true, 'msg', '✅ L’hai già liberato: ora puoi prenderlo'); end if;
-  if left(p_target, 2) = 'p:' then select lat, lon into la, lo from public.world_presidi where id = substr(p_target, 3); end if;
-  gd := public.w_guardiano(p_target);
+  if left(p_target, 2) = 'p:' then
+    if public.w_liberata(me, p_target) then return json_build_object('ok', true, 'liberata', true, 'msg', '✅ L’hai già liberato: ora puoi prenderlo'); end if;
+    select lat, lon into la, lo from public.world_presidi where id = substr(p_target, 3);
+    gd := public.w_guardiano(p_target); l := jsonb_build_array(gd->>'tipo');
+  else
+    s := public.w_inf_stato(p_target);
+    if not (s->>'infestata')::boolean then
+      return json_build_object('ok', true, 'liberata', true, 'msg', case when (s->>'liberata')::boolean then '✅ È già stata liberata' else '🏚️ Dentro non c’è nessuno' end); end if;
+    l := s->'lista'; v_inc := case when s->>'sorpresa' = 'nidiata' then 'nido' else 'singolo' end;
+    select json_build_object('tipo', t.k, 'nome', t.nome, 'ic', t.ic, 'rar', t.rar) into gd from public.w_zm_tipi() t where t.k = l->>0;
+    -- le provviste di questo ciclo (appartamento metà, edificio intero secondo la grandezza)
+    q := public.world_quote(split_part(substr(p_target, 3), '~', 1), p_lat, p_lon);
+    insert into public.world_infestazioni(posto, ciclo, provviste) values (p_target, (s->>'ciclo')::int, public.w_prov_scala(s->'provviste', public.w_inf_molt(q)))
+      on conflict (posto) do update set provviste = excluded.provviste where public.world_infestazioni.liberata_at is null;
+  end if;
   -- uno scontro già aperto per questo posto: si riprende quello
-  select * into sc from public.world_scontri where user_id = me and world_scontri.zid = v_zid and stato in ('pronto','lotta') and coalesce(scade, now()) > now() order by id desc limit 1;
-  if sc.id is not null then
+  select * into sc from public.world_scontri where user_id = me and world_scontri.zid = v_zid for update;
+  if sc.id is not null and sc.stato in ('pronto','lotta') and coalesce(sc.scade, now()) > now() then
     if sc.stato = 'lotta' then update public.world_scontri set stato = 'pronto' where id = sc.id; end if;
     return json_build_object('ok', true, 'id', sc.id, 'tipo', sc.tipo, 'guardiano', gd);
   end if;
+  -- perso, scappato o scaduto: si riparte dallo stesso zombie della nidiata (se è la stessa)
+  if sc.id is not null then
+    if sc.stato <> 'vinto' and coalesce(sc.lista, '[]'::jsonb) = l then sq := sc.seq; end if;
+    delete from public.world_scontri where id = sc.id;
+  end if;
   w := public.w_wallet(me); n := coalesce((w.caps->>('arena:' || day))::int, 0);
   if n >= (c->>'max_giorno')::int then return json_build_object('ok', false, 'msg', 'Oggi hai già fatto ' || n || ' scontri: riposati'); end if;
-  s := public.w_sup(me);
-  if s.energia < 1 then return json_build_object('ok', false, 'msg', format('Serve 1 energia: si ricarica da sola (1 ogni %s min)', public.w_en_ric(s.abil))); end if;
+  su := public.w_sup(me);
+  if su.energia < 1 then return json_build_object('ok', false, 'msg', format('Serve 1 energia: si ricarica da sola (1 ogni %s min)', public.w_en_ric(su.abil))); end if;
   update public.world_superstite set energia = energia - 1, energia_at = case when energia >= public.w_en_max(abil) then now() else energia_at end where user_id = me;
   update public.world_wallet set caps = jsonb_set(caps, array['arena:' || day], to_jsonb(n + 1)) where user_id = me;
-  g := public.w_grado(s.xp); liv := greatest(1, g + (c->'diff'->>p_diff)::int);
-  insert into public.world_scontri(user_id, zid, tipo, modo, diff, livello, zlat, zlon, costo, stato, scade)
-    values (me, v_zid, gd->>'tipo', 'guardiano', p_diff, liv, la, lo, '{"energia":1}', 'pronto', now() + interval '15 minutes') returning id into nid;
-  return json_build_object('ok', true, 'id', nid, 'tipo', gd->>'tipo', 'guardiano', gd, 'msg', '🧟 Allo scontro col guardiano!');
+  g := public.w_grado(su.xp); liv := greatest(1, g + (c->'diff'->>p_diff)::int);
+  insert into public.world_scontri(user_id, zid, tipo, modo, diff, livello, zlat, zlon, costo, stato, scade, seq, lista, inc)
+    values (me, v_zid, l->>(sq - 1), 'guardiano', p_diff, liv, coalesce(la, 0), coalesce(lo, 0), '{"energia":1}', 'pronto', now() + interval '15 minutes', sq, l, v_inc) returning id into nid;
+  return json_build_object('ok', true, 'id', nid, 'tipo', l->>(sq - 1), 'guardiano', gd, 'seq', sq, 'n', jsonb_array_length(l),
+    'msg', case when v_inc = 'nido' then '🪺 Alla nidiata!' else '🧟 Allo scontro col guardiano!' end);
 end $$;
 
 --
@@ -8137,7 +8365,7 @@ CREATE FUNCTION public.world_scontro_fine(p_id bigint, p_esito text, p_colpi int
 declare me uuid := auth.uid(); sc public.world_scontri; c jsonb := public.w_arena_cfg(); el numeric; serve int; tmin numeric; v boolean;
   xp int := 0; q int; got json; nuovo boolean := false; g0 int; s public.world_superstite; rar int; mt int := 0;
   h record; cu jsonb; pen text := ''; zv int; gm int := 0; pz int := 0; gq int; nid text := public.w_slot_id(public.w_next_slot(now())); cg int := 0;
-  fk text; nn int; k jsonb := public.w_incontri_cfg(); b jsonb; bx int := 0; bq int := 0; bm int := 0; bg int := 0; bgot json; nxt text; zn jsonb; avanti json; rip json;
+  fk text; nn int; k jsonb := public.w_incontri_cfg(); b jsonb; bx int := 0; bq int := 0; bm int := 0; bg int := 0; bgot json; nxt text; zn jsonb; avanti json; rip json; lib text; lprov jsonb;
 begin
   if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
   if p_esito not in ('vinto','perso','abbandonato') then return json_build_object('ok', false, 'msg', 'Esito non valido'); end if;
@@ -8168,8 +8396,6 @@ begin
   end if;
   rar := (sc.zstats->>'rar')::int;
   delete from public.world_zombie_feriti where user_id = me and zid = fk;
-  if sc.modo = 'guardiano' then insert into public.world_liberate(user_id, target, at) values (me, substr(sc.zid, 3), now())
-    on conflict (user_id, target) do update set at = now(); end if;
   nuovo := not exists (select 1 from public.world_zombie_presi where user_id = me and tipo = sc.tipo);
   insert into public.world_zombie_presi(user_id, zid, tipo) values (me, fk, sc.tipo) on conflict do nothing;
   s := public.w_sup(me); g0 := public.w_grado(s.xp);
@@ -8203,8 +8429,20 @@ begin
       'capo', sc.inc = 'nido' and sc.seq + 1 = nn, 'energia', (select energia from public.world_superstite where user_id = me),
       'fuga_energia', (k->>'fuga_energia')::int);
   else
+    -- 🧟 guardiano o nidiata battuti: il posto è liberato (presidi: 24 ore per te; case: per il ciclo, con 24 ore di precedenza)
+    if sc.modo = 'guardiano' then
+      lib := substr(sc.zid, 3);
+      insert into public.world_liberate(user_id, target, at) values (me, lib, now()) on conflict (user_id, target) do update set at = now();
+      if left(lib, 2) = 'b:' then
+        insert into public.world_infestazioni(posto, ciclo, liberata_at, liberata_da, provviste)
+          values (lib, 0, now(), me, public.w_sorpresa(lib, 0)->'provviste')
+          on conflict (posto) do update set liberata_at = now(), liberata_da = me, prese_at = null, prese_da = null
+          where public.world_infestazioni.liberata_at is null
+          returning provviste into lprov;
+      end if;
+    end if;
     -- ripulito tutto: premio dell'incontro, una volta sola (la riga passa a "vinto")
-    if nn > 1 then
+    if nn > 1 and sc.modo <> 'guardiano' then
       b := k->'bonus'->coalesce(sc.inc, 'gruppo');
       if b is not null then
         bx := (b->>'xp')::int; bq := (b->>'res')::int; bm := (b->>'mattoni')::int;
@@ -8224,7 +8462,7 @@ begin
   return json_build_object('ok', true, 'vinto', true, 'esito', 'vinto', 'xp', xp, 'nuovo', nuovo, 'legno', (got->>'legno')::int, 'cibo', (got->>'cibo')::int,
     'carb', (got->>'carb')::int, 'mattoni', mt, 'salito', public.w_grado(s.xp) > g0, 'grado', public.w_grado(s.xp), 'nome', sc.zstats->>'nome', 'ic', sc.zstats->>'ic',
     'case_difese', cg, 'orda', right(nid, 2), 'gemme', gm, 'piastrine', pz, 'gemme_oggi', public.w_gioco_oggi(me),
-    'liberata', case when sc.modo = 'guardiano' then substr(sc.zid, 3) end, 'gemme_max', (public.w_gioco_cfg()->>'max_giorno')::int, 'cuori', public.w_cuori(me),
+    'liberata', lib, 'provviste', lprov, 'gemme_max', (public.w_gioco_cfg()->>'max_giorno')::int, 'cuori', public.w_cuori(me),
     'seq', sc.seq, 'n', nn, 'inc', sc.inc, 'avanti', avanti, 'ripulito', rip);
 end $$;
 
@@ -10404,6 +10642,17 @@ CREATE TABLE public.world_esplora (
 );
 
 --
+-- Name: world_esplorazioni; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_esplorazioni (
+    user_id uuid NOT NULL,
+    posto text NOT NULL,
+    ciclo integer NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: world_eventi; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -10672,6 +10921,20 @@ CREATE TABLE public.world_house_req (
     from_u uuid NOT NULL,
     to_u uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: world_infestazioni; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_infestazioni (
+    posto text NOT NULL,
+    ciclo integer DEFAULT 0 NOT NULL,
+    liberata_at timestamp with time zone,
+    liberata_da uuid,
+    provviste jsonb,
+    prese_at timestamp with time zone,
+    prese_da uuid
 );
 
 --
@@ -11823,6 +12086,13 @@ ALTER TABLE ONLY public.world_esplora
     ADD CONSTRAINT world_esplora_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: world_esplorazioni world_esplorazioni_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_esplorazioni
+    ADD CONSTRAINT world_esplorazioni_pkey PRIMARY KEY (user_id, posto);
+
+--
 -- Name: world_eventi_azioni world_eventi_azioni_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11926,6 +12196,13 @@ ALTER TABLE ONLY public.world_homes
 
 ALTER TABLE ONLY public.world_house_req
     ADD CONSTRAINT world_house_req_pkey PRIMARY KEY (from_u, to_u);
+
+--
+-- Name: world_infestazioni world_infestazioni_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_infestazioni
+    ADD CONSTRAINT world_infestazioni_pkey PRIMARY KEY (posto);
 
 --
 -- Name: world_liberate world_liberate_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -12927,6 +13204,13 @@ ALTER TABLE ONLY public.world_esplora
     ADD CONSTRAINT world_esplora_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 --
+-- Name: world_esplorazioni world_esplorazioni_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_esplorazioni
+    ADD CONSTRAINT world_esplorazioni_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
 -- Name: world_eventi_azioni world_eventi_azioni_evento_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13030,6 +13314,20 @@ ALTER TABLE ONLY public.world_house_req
 
 ALTER TABLE ONLY public.world_house_req
     ADD CONSTRAINT world_house_req_to_u_fkey FOREIGN KEY (to_u) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
+-- Name: world_infestazioni world_infestazioni_liberata_da_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_infestazioni
+    ADD CONSTRAINT world_infestazioni_liberata_da_fkey FOREIGN KEY (liberata_da) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+--
+-- Name: world_infestazioni world_infestazioni_prese_da_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_infestazioni
+    ADD CONSTRAINT world_infestazioni_prese_da_fkey FOREIGN KEY (prese_da) REFERENCES auth.users(id) ON DELETE SET NULL;
 
 --
 -- Name: world_liberate world_liberate_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -13801,6 +14099,12 @@ ALTER TABLE public.world_esplora ENABLE ROW LEVEL SECURITY;
 CREATE POLICY world_esplora_mia ON public.world_esplora FOR SELECT USING ((user_id = auth.uid()));
 
 --
+-- Name: world_esplorazioni; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_esplorazioni ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: world_eventi; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -13877,6 +14181,12 @@ ALTER TABLE public.world_homes ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.world_house_req ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_infestazioni; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_infestazioni ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: world_liberate; Type: ROW SECURITY; Schema: public; Owner: -
@@ -15208,6 +15518,20 @@ REVOKE ALL ON FUNCTION public.world_cantieri_miei() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.world_cantieri_miei() TO authenticated;
 
 --
+-- Name: FUNCTION world_casa_info(p_bid text, p_lat double precision, p_lon double precision); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_casa_info(p_bid text, p_lat double precision, p_lon double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_casa_info(p_bid text, p_lat double precision, p_lon double precision) TO authenticated;
+
+--
+-- Name: FUNCTION world_casa_provviste(p_posto text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_casa_provviste(p_posto text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_casa_provviste(p_posto text) TO authenticated;
+
+--
 -- Name: FUNCTION world_case_integrita(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -15441,6 +15765,13 @@ GRANT ALL ON FUNCTION public.world_energia_compra(p_n integer) TO authenticated;
 REVOKE ALL ON FUNCTION public.world_errore(p_msg text, p_dove text, p_stack text, p_pagina text, p_ver text, p_ua text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.world_errore(p_msg text, p_dove text, p_stack text, p_pagina text, p_ver text, p_ua text) TO anon;
 GRANT ALL ON FUNCTION public.world_errore(p_msg text, p_dove text, p_stack text, p_pagina text, p_ver text, p_ua text) TO authenticated;
+
+--
+-- Name: FUNCTION world_esplora_casa(p_bid text, p_lat double precision, p_lon double precision); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_esplora_casa(p_bid text, p_lat double precision, p_lon double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_esplora_casa(p_bid text, p_lat double precision, p_lon double precision) TO authenticated;
 
 --
 -- Name: FUNCTION world_esplora_dove(); Type: ACL; Schema: public; Owner: -
