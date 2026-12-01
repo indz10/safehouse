@@ -252,6 +252,12 @@ Pista della settimana (`world_pista`, settimana ISO, `world_pista_riscatta`): 50
 - `world_scontro_inizia` rifiuta con 0 cuori. `world_scontro_fine`: perso (o vittoria che non torna) −1 ❤️ (`w_cuori_usa`); abbandonato −1 🔋 energia, se non c'è −1 ❤️.
 - Zombie ferito: `world_zombie_feriti(user, zid)` = vita lasciata (`p_zvita`, mai sotto ⌈25% della vita piena⌉, si tiene la più bassa), vale 6 ore: a `world_scontro_inizia` lo zombie riparte da lì (`zstats.vita`, `vita0` = piena); cancellata alla vittoria.
 
+## 🐕 Branchi, gruppi e nidi (Fase 83, migrazione 069 — regole in `w_incontri_cfg`)
+- Ogni zombie del mondo è un incontro (`w_zm_inc(zid, tipo)`, dal seme `inc:<zid>`, uguale per tutti nell'ora): cane → 🐕 branco di 2–3 cani; leggendari (rarità 4) sempre soli; altrimenti 6 su 100 🪺 nido (4–6: il primo è lo zombie del segnaposto, gli altri comuni 70% / non comuni 30%, l'ultimo è il capo di rarità 3), 18 su 100 🧟 gruppo (2–4: comuni 65% / non comuni 35%), il resto singolo.
+- Un avversario alla volta nella stessa riga di `world_scontri` (`seq`, `lista`, `inc`): ognuno dà i premi di sempre (`world_scontro_fine`, gemme con chiave `gioco:scontro:<id>:<seq>`); il capo del nido ha vita ×1,3. Vinto uno: lo scontro torna "pronto" col prossimo per 15 minuti.
+- Sconfitta: −1 ❤️ e si riparte da quell'avversario (ferito, `world_zombie_feriti` con chiave `<zid>#<seq>`). Fuga fra uno e l'altro (`world_incontro_fuggi`): 1 energia, senza energia −1 ❤️; i premi presi restano. Uno scontro perso, abbandonato o scaduto si riprende finché lo zombie c'è (prima non si poteva).
+- Ripulito tutto (una volta): branco ⭐ 25 + 🪵🥫 8 + ⛽ 4 + 💎 1; gruppo ⭐ 30 + 🪵🥫 10 + ⛽ 5 + 🧱 10 + 💎 1; nido ⭐ 80 + 🪵🥫 20 + ⛽ 10 + 🧱 30 + 💎 2 (gemme dentro il tetto del Gioco).
+
 ## 🏗️ Prezzo secondo la grandezza (Fase 82b, migrazione 068)
 - Edificio comprato intero (libero o di un personaggio, non condominio): prezzo = prezzo di zona (`w_price2`, ×1,3 per i personaggi) × `w_prezzo_molt` = superficie della pianta × piani (2 se non si sa) ÷ 180 m², tra 1 e 8 (senza forma ×1). Campo `molt` in `world_quote`.
 - Un appartamento/casa di un condominio o complesso costa il prezzo di zona.

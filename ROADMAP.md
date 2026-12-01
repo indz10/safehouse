@@ -212,4 +212,5 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 | 80 | ✅ (migrazione 065) | — | 🧑‍🤝‍🧑 squadra di compagni: superstiti salvati, letti, cibo, difesa, attacco, feriti |
 | 81 | ✅ (migrazione 066) | — | ❤️ cuori, 🏃 fuga a pagamento, 🩹 zombie feriti, sequenze più lente, arena più fluida in orizzontale |
 | 82 | ✅ (migrazione 067) | — | 🏘️ complessi di case: villette a schiera, bifamiliari e casette dello stesso complesso in una griglia; numero dalla mappa (civici) o da chi ci abita; "compri 1 casa su N" |
-| 82b | in revisione (migrazione 068) | — | 🏗️ prezzo secondo la grandezza; palazzine segnate "casa" sulla mappa riconosciute; forma presa subito dalla mappa |
+| 82b | ✅ (migrazione 068) | — | 🏗️ prezzo secondo la grandezza; palazzine segnate "casa" sulla mappa riconosciute; forma presa subito dalla mappa |
+| 83 | in revisione (migrazione 069) | — | 🐕 branchi di cani, 🧟 gruppi in strada, 🪺 nidi col capo: uno alla volta, continua o fuggi, premio dell'incontro; zombie persi si riprendono |
