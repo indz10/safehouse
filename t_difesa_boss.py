@@ -21,7 +21,7 @@ async def main():
             await pg.evaluate("h=>{for(let i=0;i<20;i++){const e=new Event('deviceorientation');Object.defineProperty(e,'webkitCompassHeading',{value:h});Object.defineProperty(e,'beta',{value:90});window.dispatchEvent(e);}}",h)
             await pg.wait_for_timeout(300)
         # tessere in Gioca
-        await pg.evaluate("()=>document.querySelector('.sbar [data-sb=gioca]').click()");await pg.wait_for_timeout(800)
+        await pg.evaluate("()=>sbGo('gioca')");await pg.wait_for_timeout(800)
         print('gioco:',await pg.evaluate("()=>[...document.querySelectorAll('#gmap .gmside small')].map(x=>x.textContent).filter(t=>/Difendi|Boss/.test(t))"))
         await pg.evaluate("()=>{closeSheet();gmClose();}");await pg.wait_for_timeout(400)
         # 🛡️ difesa nella Lente

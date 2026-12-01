@@ -41,7 +41,7 @@ async def main():
         async def bussola(h):
             await pg.evaluate("h=>{for(let i=0;i<20;i++){const e=new Event('deviceorientation');Object.defineProperty(e,'webkitCompassHeading',{value:h});Object.defineProperty(e,'beta',{value:90});window.dispatchEvent(e);}}",h)
             await pg.wait_for_timeout(400)
-        await pg.evaluate("()=>document.querySelector('.mapfull .mlfab').click()");await pg.wait_for_timeout(2500);await bussola(0);await pg.wait_for_timeout(800)
+        await pg.evaluate("()=>{const b=document.querySelector('.mapfull .mlfab');if(b)b.click();else document.querySelector('.mapfull [data-mu=lente]').click()}");await pg.wait_for_timeout(2500);await bussola(0);await pg.wait_for_timeout(800)
         print('radar:',await pg.evaluate("()=>(document.querySelector('#lente .zmradar b')||{}).textContent"))
         print('zombie davanti:',await pg.evaluate("()=>[...document.querySelectorAll('#lente .zmobj')].map(e=>e.textContent)"))
         if os.environ.get('SHOT1'):await pg.screenshot(path=os.environ['SHOT1'])
@@ -60,7 +60,7 @@ async def main():
         await pg.evaluate("()=>document.querySelector('#lente [data-zmped]').click()");await pg.wait_for_timeout(1200)
         print('zombipedia:',await pg.evaluate("()=>[(document.querySelector('#lente .zmped b')||{}).textContent,document.querySelectorAll('#lente .zmcard').length]"))
         await pg.evaluate("()=>lenteClose()");await pg.wait_for_timeout(2000)
-        await pg.evaluate("()=>document.querySelector('.sbar [data-sb=gioca]').click()");await pg.wait_for_timeout(1500)
+        await pg.evaluate("()=>sbGo('gioca')");await pg.wait_for_timeout(1500)
         print('gioco:',await pg.evaluate("()=>[...document.querySelectorAll('#gmap .gmside small')].map(x=>x.textContent).filter(t=>/Lente|Zombipedia/.test(t))"))
         print('ERR',E);await b.close()
 asyncio.run(main())

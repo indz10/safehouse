@@ -16,7 +16,7 @@ async def main():
                           "S.geo={lat:45.3255,lon:10.6582,acc:10,addr:'A',src:'gps'};S.zone=await analyzeZone('A');S.answers={...SAMPLE};S.result=computeScore(S.answers,S.zone);await wMine(true);closeSheet();await supLoad(true);S.zv='mondo';go('mappa');}")
         await pg.wait_for_timeout(4000)
         print('tasti:',await pg.evaluate("()=>[...document.querySelectorAll('.sbar [data-sb] b')].map(x=>x.textContent)"))
-        await pg.click('.sbar [data-sb=gioca]');await pg.wait_for_timeout(800)
+        await pg.evaluate("()=>sbGo('gioca')");await pg.wait_for_timeout(800)
         print('gioco:',await pg.evaluate("()=>[!!document.getElementById('gmap'),[...document.querySelectorAll('#gmap .gmside small')].map(x=>x.textContent)]"))
         await pg.evaluate("()=>closeSheet()");await pg.click('.sbar [data-sb=sup]');await pg.wait_for_timeout(800)
         print('superstite:',await pg.evaluate("()=>[...document.querySelectorAll('#sheet.open .sbtile b')].map(x=>x.textContent)"))
