@@ -91,6 +91,9 @@ async def main():
         # riepilogo del combattimento
         await pg.evaluate("()=>{window.__pvpPop=1;window.__PVP.storico=[{id:9,io:'dif',altro:'giangy',altro_id:'u2',casa_vera:true,stato:'risolto',esito:{r:1.31,caso:0.04,att:120,dif:92,esito:2,loot:{legno:30,cibo:12,carb:5,mattoni:40},danno:10},quando:new Date().toISOString()}];PVP.t=0;}")
         await pg.wait_for_timeout(2500)
+        # Fase 85: prima il fumetto dell'attacco, poi il riepilogo
+        print('prima il fumetto:',await pg.evaluate("()=>!!document.getElementById('fumetto')"))
+        await pg.evaluate("()=>{const b=document.querySelector('#fumetto [data-fx2]');if(b)b.click()}");await pg.wait_for_timeout(600)
         print('riepilogo:',await pg.evaluate("()=>(document.querySelector('#sheet.open')||{}).textContent.replace(/\\s+/g,' ').slice(0,140)"))
         if os.environ.get('SHOT4'):await pg.screenshot(path=os.environ['SHOT4'])
         await pg.evaluate("()=>closeSheet()");await pg.wait_for_timeout(300)
