@@ -18,7 +18,7 @@ async def main():
                           "await wMine(true);closeSheet();await resLoad(true);await supLoad(true);S.zv='mondo';go('mappa');}")
         await pg.wait_for_timeout(5000)
         # 🎮 Gioca a sezioni + spiegazione
-        await pg.evaluate("()=>document.querySelector('.sbar [data-sb=gioca]').click()");await pg.wait_for_timeout(800)
+        await pg.evaluate("()=>sbGo('gioca')");await pg.wait_for_timeout(800)
         print('gioco:',await pg.evaluate("()=>[...document.querySelectorAll('#gmap .gmside small')].map(x=>x.textContent)"))
         if os.environ.get('SHOT1'):await pg.screenshot(path=os.environ['SHOT1'])
         await pg.evaluate("()=>document.querySelector('#gmap [data-gmb=mv]').click()");await pg.wait_for_timeout(900)

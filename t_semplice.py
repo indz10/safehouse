@@ -19,7 +19,7 @@ async def main():
         print('scorte e ADESSO visibili:',await pg.evaluate("()=>[getComputedStyle(document.querySelector('.mwres')).display!=='none',!!document.querySelector('.mwdrawer .mwnow')]"))
         if os.environ.get('SHOT1'):await pg.screenshot(path=os.environ['SHOT1'])
         for k in ['gioca','sup','amici']:
-            await pg.click(f'.sbar [data-sb={k}]');await pg.wait_for_timeout(900)
+            await pg.evaluate(f"()=>sbGo('{k}')");await pg.wait_for_timeout(900)
             print(k,':',await pg.evaluate("()=>[(document.querySelector('#sheet.open .sheet-h, #sheet.open h3')||{}).textContent,[...document.querySelectorAll('#sheet.open .sbtile b')].map(x=>x.textContent)]"))
             if k=='io' and os.environ.get('SHOT2'):await pg.screenshot(path=os.environ['SHOT2'])
             await pg.evaluate("()=>closeSheet()");await pg.wait_for_timeout(300)
