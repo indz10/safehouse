@@ -214,4 +214,4 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 | 82 | ✅ (migrazione 067) | — | 🏘️ complessi di case: villette a schiera, bifamiliari e casette dello stesso complesso in una griglia; numero dalla mappa (civici) o da chi ci abita; "compri 1 casa su N" |
 | 82b | ✅ (migrazione 068) | — | 🏗️ prezzo secondo la grandezza; palazzine segnate "casa" sulla mappa riconosciute; forma presa subito dalla mappa |
 | 83 | ✅ (migrazione 069) | — | 🐕 branchi di cani, 🧟 gruppi in strada, 🪺 nidi col capo: uno alla volta, continua o fuggi, premio dell'incontro; zombie persi si riprendono |
-| 84 | in revisione (migrazione 070) | — | 🏚️ case infestate al posto dei superstiti simulati: sorpresa (vuota, guardiano, nidiata) senza icone, 🔦 esplora, liberare / provviste / comprare separati, appartamenti a sé, reinfestazione dopo 3 giorni |
+| 84 | ✅ (migrazione 070) | — | 🏚️ case infestate al posto dei superstiti simulati: sorpresa (vuota, guardiano, nidiata) senza icone, 🔦 esplora, liberare / provviste / comprare separati, appartamenti a sé, reinfestazione dopo 3 giorni |
