@@ -117,6 +117,8 @@ w_guardiano(text) 122d259888
 w_home_held(uuid, text) 9c9e12578c
 w_home_known(uuid, uuid) 401b1ac373
 w_in_alleanza(uuid, bigint) 5c963dd3f1
+w_inc_key(text, jsonb, integer) 09ae87c3b7
+w_incontri_cfg() b58cc87ad5
 w_is_npc(text) baa4920d26
 w_km(double precision, double precision, double precision, double precision) d1b3103a50
 w_league(integer) 049550122f
@@ -229,9 +231,11 @@ w_wallet(uuid) 27de1a6e90
 w_wxev(text, text) 042a705ec9
 w_xp(uuid, integer) ed3131be0c
 w_zm(text, numeric, text, integer) 94a9eab19e
+w_zm_inc(text, text) 229f16e24e
 w_zm_ora() 380a5e5e72
 w_zm_qua(integer, integer, bigint) da0f1aff96
 w_zm_tipi() 718d02b32e
+w_zm_tipo_rar(integer, bigint) aea6ca246e
 w_zm_trova(text) 634565e13e
 w_zona_libera(uuid, double precision, double precision, bigint) f1ff4a04c7
 w_ztypes() 76112a7194
@@ -346,6 +350,7 @@ world_house_info() 5f6ae0dbf5
 world_house_invite(uuid) af3b41f4b3
 world_house_leave() b719c91511
 world_house_log(text) 43ff9091a4
+world_incontro_fuggi(bigint) a2b40d48bc
 world_integrita(text) 4d7008b122
 world_inviter(text) efefc86acc
 world_loans() ed625fbef7
@@ -392,11 +397,11 @@ world_rinforzi_info(bigint) 24a46935f9
 world_ripara(text) b8cd44d9d0
 world_rivals() 9b44911f45
 world_saccheggia(uuid) 15affd0c16
-world_scontri_miei() daf6666082
-world_scontro_fine(bigint, text, integer, integer) df80193e53
-world_scontro_info(text) 751dd0b901
-world_scontro_inizia(bigint) 751ba07d60
-world_scontro_parti(text, text, text, double precision, double precision, double precision) 1071dbf6c3
+world_scontri_miei() 37fabaa793
+world_scontro_fine(bigint, text, integer, integer) 489f85b619
+world_scontro_info(text) b6ed611ffa
+world_scontro_inizia(bigint) 3f7d21fa84
+world_scontro_parti(text, text, text, double precision, double precision, double precision) 50edf339f9
 world_scontro_subito(bigint, integer) 2d150ddbc6
 world_score(uuid, text) 1190c1faef
 world_seen() ce2347cdff
@@ -436,7 +441,7 @@ world_view(double precision, double precision, double precision, double precisio
 world_welcome() 91b230ff05
 world_zombie_fine(bigint, boolean) dc5c05c970
 world_zombie_lotta(text, double precision, double precision) 59dd248e33
-world_zombie_vicini(double precision, double precision) 5bbe1b845b
+world_zombie_vicini(double precision, double precision) e75fea41e1
 world_zombipedia() e3b20b95f2
 zsh_stats() 9085d780db
 TABELLE
@@ -517,7 +522,7 @@ world_presidi_guardie 7b35dd10
 world_presidi_tenute 171e1299
 world_raduni acf79e30
 world_raduni_membri 16be6d60
-world_scontri 603862e5
+world_scontri 772e1bf0
 world_sfide_fatte a47a40ce
 world_sfide_premi c2ace6eb
 world_shapes 90c99d30
