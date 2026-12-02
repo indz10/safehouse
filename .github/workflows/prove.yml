@@ -72,3 +72,5 @@ jobs:
         run: |
           psql -h /tmp/zshdb -p 5499 -U postgres -d zsh -f docs/strumenti/prova_set01.sql 2>&1 | tee /tmp/set01.txt | grep -E "FALLITA|ERROR|TUTTE" || true
           grep -q "TUTTE LE PROVE SQL OK" /tmp/set01.txt || { echo "::error::prova_set01.sql non passa"; exit 1; }
+      - name: Prove SQL di SET-01 con richieste contemporanee
+        run: bash docs/strumenti/prova_set01_concorrenza.sh /tmp/zshdb

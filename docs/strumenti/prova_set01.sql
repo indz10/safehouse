@@ -114,5 +114,133 @@ select pg_temp.ok((select cibo from world_wallet where user_id='a3333333-3333-33
 select pg_temp.ok(not (public.world_energia_compra(1)::jsonb->>'ok')::boolean, 'cibo insufficiente: rifiutata');
 select pg_temp.ok((select cibo from world_wallet where user_id='a3333333-3333-3333-3333-333333333333')=5, 'cibo insufficiente: niente negativo');
 select pg_temp.ok((public.world_energia_info()::jsonb->>'cibo_per_energia')::int=10, 'world_energia_info');
+
+-- ===================== SET-01 completo (02/12): prove in più =====================
+-- ===== BUG-014: fortificazione completata, difese e potenziamenti indipendenti
+select pg_temp.io('a1111111-1111-1111-1111-111111111111');
+update world_cantieri set fine = now() - interval '1 second' where bid = 'kC'||:c and stato = 'lavori';
+select public.w_cantieri_tick() n_cant \gset
+select pg_temp.ok((select level from world_defs where building_id='kC'||:c and kind='barricate')=1, 'fortificazione completata sul mio appartamento (barricate 1)');
+select pg_temp.ok(not exists(select 1 from world_defs where building_id='kC'||:c||'~a2'), 'l’appartamento del vicino non riceve la mia fortificazione');
+select pg_temp.ok((select level from world_buildings where building_id='kC'||:c)=2, 'il mio appartamento è al livello 2');
+select pg_temp.io('a2222222-2222-2222-2222-222222222222');
+select pg_temp.ok(not (public.world_def_upgrade('kC'||:c, 'fossato')::jsonb->>'ok')::boolean, 'il vicino non può fortificare il mio appartamento');
+select pg_temp.ok(not coalesce((public.world_upgrade('kC'||:c)::jsonb->>'ok')::boolean, false), 'il vicino non può potenziare il mio appartamento');
+select pg_temp.ok((public.world_def_upgrade('kC'||:c||'~a2', 'fossato')::jsonb->>'ok')::boolean, 'il vicino fortifica il suo appartamento');
+update world_cantieri set fine = now() - interval '1 second' where bid = 'kC'||:c||'~a2' and stato = 'lavori';
+select public.w_cantieri_tick() n_cant2 \gset
+select pg_temp.ok((select level from world_defs where building_id='kC'||:c||'~a2' and kind='fossato')=1 and not exists(select 1 from world_defs where building_id='kC'||:c and kind='fossato'), 'difese separate: fossato solo sul suo');
+select public.world_quote('kC'||:c, 46.05, 10.05)::jsonb q5 \gset
+select pg_temp.ok((:'q5'::jsonb->>'condo')::boolean and (:'q5'::jsonb->>'appart_mio')::boolean and (:'q5'::jsonb->>'base')='kC'||:c, 'il vicino, dopo i lavori, vede ancora la griglia con la sua casella');
+select pg_temp.ok((select count(*) from world_buildings where building_id like 'kC'||:c||'%' and owner is not null)=2, 'nel database: 2 appartamenti, 2 proprietari, nessun altro');
+-- condominio completamente libero: griglia, comprabile, primo acquisto = riga base
+select min(i) cl from generate_series(3000,3400) i where public.w_sorpresa('b:kL'||i,0)->>'sorpresa'='vuota' \gset
+insert into world_unita(base,n,fonte) values ('kL'||:cl, 5, 'mappa') on conflict do nothing;
+select pg_temp.io('a1111111-1111-1111-1111-111111111111');
+select public.world_quote('kL'||:cl, 46.55, 10.55)::jsonb ql \gset
+select pg_temp.ok((:'ql'::jsonb->>'status')='free' and (:'ql'::jsonb->>'condo')::boolean and (:'ql'::jsonb->'griglia'->>'n')::int=5 and (:'ql'::jsonb->>'appart_n')::int=0, 'condominio libero: griglia di 5, nessuno comprato');
+-- complessi, bifamiliari, villette
+insert into world_unita(base,n,fonte,tipo) values ('kX1',3,'mappa','villette'),('kX2',2,'mappa','bifamiliare'),('kX3',5,'mappa','complesso') on conflict do nothing;
+select pg_temp.ok((public.world_quote('kX1',46.61,10.61)::jsonb->'griglia'->>'tipo')='villette' and (public.world_quote('kX1',46.61,10.61)::jsonb->>'condo')::boolean, 'villette: griglia di 3');
+select pg_temp.ok((public.world_quote('kX2',46.62,10.62)::jsonb->'griglia'->>'n')::int=2 and (public.world_quote('kX2',46.62,10.62)::jsonb->'griglia'->>'tipo')='bifamiliare', 'bifamiliare: griglia di 2');
+select pg_temp.ok((public.world_quote('kX3',46.63,10.63)::jsonb->'griglia'->>'n')::int=5 and (public.world_quote('kX3',46.63,10.63)::jsonb->'griglia'->>'tipo')='complesso', 'complesso: griglia di 5');
+-- edificio diverso a pochi metri dal mio condominio: è suo, non mio
+select pg_temp.ok((public.world_quote('kNear1', 46.0501, 10.0501)::jsonb->>'status')='free' and public.world_quote('kNear1', 46.0501, 10.0501)::jsonb->>'base'='kNear1', 'edificio vicino ma diverso: libero, non “mio”');
+
+-- ===== BUG-001/004 e controlli delle infestazioni: sconfitta, fuga, vittoria, provviste, precedenza
+select pg_temp.io('a3333333-3333-3333-3333-333333333333');
+update world_superstite set energia = 10, energia_at = now() where user_id='a3333333-3333-3333-3333-333333333333';
+select public.world_scontro_inizia((:'gg'::jsonb->>'id')::bigint)::jsonb->>'ok' i1 \gset
+select pg_temp.ok(:'i1'::boolean, 'lo scontro col guardiano comincia');
+select pg_temp.ok(not (public.world_scontro_fine((:'gg'::jsonb->>'id')::bigint, 'perso', 0)::jsonb->>'vinto')::boolean, 'sconfitta registrata');
+select pg_temp.ok(not (public.w_inf_stato('b:kG'||:g)->>'liberata')::boolean, 'sconfitta: la casa resta infestata');
+select public.world_guardiano('b:kG'||:g, 'facile', 1, 1)::jsonb gg2 \gset
+select public.world_scontro_inizia((:'gg2'::jsonb->>'id')::bigint)::jsonb->>'ok' i2 \gset
+select pg_temp.ok(not (public.world_scontro_fine((:'gg2'::jsonb->>'id')::bigint, 'abbandonato', 0)::jsonb->>'vinto')::boolean and not (public.w_inf_stato('b:kG'||:g)->>'liberata')::boolean, 'fuga: la casa resta infestata');
+select public.world_guardiano('b:kG'||:g, 'facile', 1, 1)::jsonb gg3 \gset
+select public.world_scontro_inizia((:'gg3'::jsonb->>'id')::bigint)::jsonb->>'ok' i3 \gset
+update world_scontri set inizio = now() - interval '300 seconds' where id = (:'gg3'::jsonb->>'id')::bigint;
+select public.world_scontro_fine((:'gg3'::jsonb->>'id')::bigint, 'vinto', 999)::jsonb fv \gset
+select pg_temp.ok((:'fv'::jsonb->>'vinto')::boolean and :'fv'::jsonb->>'liberata'='b:kG'||:g, 'vittoria: liberata proprio quella casa');
+select pg_temp.ok((public.w_inf_stato('b:kG'||:g)->>'liberata')::boolean and (select count(*) from world_infestazioni where liberata_da='a3333333-3333-3333-3333-333333333333')=1, 'liberata solo quella');
+select pg_temp.ok(not exists(select 1 from world_buildings where building_id='kG'||:g and owner is not null), 'vincere non compra');
+select energia en0 from world_superstite where user_id='a3333333-3333-3333-3333-333333333333' \gset
+select pg_temp.ok((public.world_guardiano('b:kG'||:g, 'facile', 1, 1)::jsonb->>'liberata')::boolean, 'liberata: niente secondo combattimento');
+select pg_temp.ok((select energia from world_superstite where user_id='a3333333-3333-3333-3333-333333333333')=:en0, '… e niente energia spesa');
+select pg_temp.ok((public.world_casa_entra('kG'||:g, 46.11, 10.11)::jsonb->>'mia')::boolean, 'Entra dice che l’hai liberata tu');
+-- provviste: senza comprare, una volta sola, solo chi ha liberato
+select pg_temp.io('a1111111-1111-1111-1111-111111111111');
+select pg_temp.ok(not (public.world_casa_provviste('b:kG'||:g)::jsonb->>'ok')::boolean, 'le provviste non le prende chi non ha liberato');
+select pg_temp.io('a3333333-3333-3333-3333-333333333333');
+select cibo c0 from world_wallet where user_id='a3333333-3333-3333-3333-333333333333' \gset
+select pg_temp.ok((public.world_casa_provviste('b:kG'||:g)::jsonb->>'ok')::boolean, 'provviste prese senza comprare');
+select cibo c1 from world_wallet where user_id='a3333333-3333-3333-3333-333333333333' \gset
+select pg_temp.ok(:c1 > :c0, 'il cibo arriva nel portafoglio');
+select pg_temp.ok(not (public.world_casa_provviste('b:kG'||:g)::jsonb->>'ok')::boolean and (select cibo from world_wallet where user_id='a3333333-3333-3333-3333-333333333333')=:c1, 'provviste una volta sola');
+-- precedenza: un altro non la compra nelle 24 ore
+select pg_temp.io('a1111111-1111-1111-1111-111111111111');
+select public.world_buy('kG'||:g, 46.11, 10.11)::jsonb pb \gset
+select pg_temp.ok(not (:'pb'::jsonb->>'ok')::boolean and :'pb'::jsonb->>'msg' like '%precedenza%', 'precedenza: un altro deve aspettare');
+-- chi l'ha liberata la compra (con i mattoni)
+select pg_temp.io('a3333333-3333-3333-3333-333333333333');
+select pg_temp.ok(not (public.world_buy('kG'||:g, 46.11, 10.11)::jsonb->>'ok')::boolean, 'senza mattoni non la compra (ma l’ha liberata)');
+update world_wallet set mattoni = 100000 where user_id='a3333333-3333-3333-3333-333333333333';
+delete from world_buildings where building_id='kS1';
+select pg_temp.ok((public.world_buy('kG'||:g, 46.11, 10.11)::jsonb->>'ok')::boolean, 'con i mattoni la compra: acquisto a parte');
+select pg_temp.ok((select owner from world_buildings where building_id='kG'||:g)='a3333333-3333-3333-3333-333333333333', '… ed è sua nel database');
+-- casa vuota: si compra subito
+select pg_temp.ok((public.world_buy('kV'||:v, 46.12, 10.12)::jsonb->>'ok')::boolean, 'casa vuota: acquisto diretto');
+-- casa infestata: non si compra prima di liberarla
+select min(i) g2 from generate_series(4000,4400) i where public.w_sorpresa('b:kH'||i,0)->>'sorpresa'='guardiano' \gset
+select public.world_buy('kH'||:g2, 46.7, 10.7)::jsonb bh \gset
+select pg_temp.ok(not (:'bh'::jsonb->>'ok')::boolean and :'bh'::jsonb ? 'guardiano' and not exists(select 1 from world_buildings where building_id='kH'||:g2 and owner is not null), 'casa infestata: niente acquisto prima della liberazione');
+-- niente informazioni nascoste: la scheda non dice chi c'è dentro finché non esplori o entri
+select min(i) g3 from generate_series(4500,4900) i where public.w_sorpresa('b:kJ'||i,0)->>'sorpresa'<>'vuota' \gset
+select public.world_quote('kJ'||:g3, 46.8, 10.8)::jsonb qj \gset
+select pg_temp.ok(not (:'qj'::jsonb ? 'sorpresa') and not (:'qj'::jsonb ? 'guardiano') and not (:'qj'::jsonb ? 'lista'), 'world_quote non rivela l’infestazione');
+select pg_temp.ok(public.world_casa_info('kJ'||:g3, 46.8, 10.8)::jsonb->'esplorata' = 'null'::jsonb, 'world_casa_info non rivela l’infestazione prima di esplorare');
+-- nidiata: battere il primo non libera la casa, la fuga neppure
+select min(i) nd from generate_series(5000,5600) i where public.w_sorpresa('b:kD'||i,0)->>'sorpresa'='nidiata' \gset
+select public.world_casa_entra('kD'||:nd, 46.9, 10.9)::jsonb->>'target' tnd \gset
+select public.world_guardiano(:'tnd', 'facile', 1, 1)::jsonb gn \gset
+select public.world_scontro_inizia((:'gn'::jsonb->>'id')::bigint)::jsonb->>'ok' i4 \gset
+update world_scontri set inizio = now() - interval '300 seconds' where id = (:'gn'::jsonb->>'id')::bigint;
+select public.world_scontro_fine((:'gn'::jsonb->>'id')::bigint, 'vinto', 999)::jsonb fn \gset
+select pg_temp.ok(:'fn'::jsonb->'avanti' <> 'null'::jsonb and (:'fn'::jsonb->>'liberata') is null and not (public.w_inf_stato(:'tnd')->>'liberata')::boolean, 'nidiata: dopo il primo zombie non è ancora liberata');
+select pg_temp.ok((public.world_incontro_fuggi((:'gn'::jsonb->>'id')::bigint)::jsonb->>'ok')::boolean and not (public.w_inf_stato(:'tnd')->>'liberata')::boolean, 'nidiata: la fuga non la libera');
+-- reinfestazione: liberata e non comprata da più di 3 giorni → torna nel ciclo dopo; comprata → resta
+insert into world_infestazioni(posto, ciclo, liberata_at, liberata_da, provviste) values ('b:kR1', 0, now() - interval '4 days', 'a3333333-3333-3333-3333-333333333333', '{"cibo":1}');
+select pg_temp.ok((public.w_inf_stato('b:kR1')->>'ciclo')::int=1 and not (public.w_inf_stato('b:kR1')->>'liberata')::boolean, 'reinfestazione dopo 3 giorni');
+update world_infestazioni set liberata_at = now() - interval '4 days' where posto = 'b:kG'||:g;
+select pg_temp.ok((public.w_inf_stato('b:kG'||:g)->>'liberata')::boolean and (public.w_inf_stato('b:kG'||:g)->>'ciclo')::int=0, 'comprata: non si reinfesta');
+-- attività senza energia: risposta con il segnale per la ricarica
+update world_superstite set energia = 0, energia_at = now() where user_id='a3333333-3333-3333-3333-333333333333';
+select public.world_esplora_casa('kJ'||:g3, 46.8, 10.8)::jsonb ee \gset
+select pg_temp.ok(not (:'ee'::jsonb->>'ok')::boolean and :'ee'::jsonb->>'msg' like 'Serve%energia%', 'esplora senza energia: “Serve … energia”');
+select pg_temp.ok(not exists(select 1 from world_esplorazioni where user_id='a3333333-3333-3333-3333-333333333333' and posto like 'b:kJ%'), 'esplora senza energia: niente esplorazione regalata');
+select public.world_casa_entra('kJ'||:g3, 46.8, 10.8)::jsonb->>'target' tj \gset
+select public.world_guardiano(:'tj', 'facile', 1, 1)::jsonb ge \gset
+select pg_temp.ok(not (:'ge'::jsonb->>'ok')::boolean and (:'ge'::jsonb->>'energia')::boolean, 'combattimento senza energia: segnale energia');
+
+-- ===== BUG-013: raccolta una volta sola, anche con uno sviluppo in corso
+insert into world_sup_lavori(user_id, tipo, chiave, grado, inizio, fine) values ('a3333333-3333-3333-3333-333333333333','stat','forza',1, now(), now() + interval '1 hour');
+select min(id) sp1 from world_spedizioni where user_id='a3333333-3333-3333-3333-333333333333' and stato='via' and end_at <= now() \gset
+select pg_temp.ok((public.world_sped_raccogli(:sp1)::jsonb->>'ok')::boolean, 'raccolta con uno sviluppo in corso');
+select xp x1 from world_superstite where user_id='a3333333-3333-3333-3333-333333333333' \gset
+select pg_temp.ok(not (public.world_sped_raccogli(:sp1)::jsonb->>'ok')::boolean and (select xp from world_superstite where user_id='a3333333-3333-3333-3333-333333333333')=:x1, 'seconda raccolta rifiutata, niente premio doppio');
+select max(id) sp2 from world_spedizioni where user_id='a3333333-3333-3333-3333-333333333333' and stato='via' and end_at > now() \gset
+select pg_temp.ok(not (public.world_sped_raccogli(:sp2)::jsonb->>'ok')::boolean, 'non ancora tornata: niente raccolta');
+select public.world_sup_info()::jsonb si2 \gset
+select pg_temp.ok((select count(*) from jsonb_array_elements(:'si2'::jsonb->'spedizioni') e where e->>'stato'='via')=3, 'dopo la raccolta restano 3 da seguire');
+select public.world_missioni()::jsonb mi \gset
+select pg_temp.ok((select count(*) from jsonb_array_elements(:'mi'::jsonb->'missioni') e where e->>'tipo'='spedizione')=3 and (select count(*) from jsonb_array_elements(:'mi'::jsonb->'missioni') e where e->>'tipo'='sup')>=1, 'Missioni: 3 spedizioni e lo sviluppo insieme');
+
+-- ===== cibo → energia: il rapporto si cambia in un posto solo
+create or replace function public.w_en_cfg() returns jsonb language sql immutable as $f$ select jsonb_build_object('cibo_per_energia', 20) $f$;
+update world_wallet set cibo = 200 where user_id='a3333333-3333-3333-3333-333333333333';
+update world_superstite set energia = 0, energia_at = now() where user_id='a3333333-3333-3333-3333-333333333333';
+select pg_temp.ok((public.world_energia_compra(5)::jsonb->>'n')::int=5, 'rapporto 20: 5 energia');
+select pg_temp.ok((select cibo from world_wallet where user_id='a3333333-3333-3333-3333-333333333333')=100, 'rapporto 20: costano 100 cibo');
+select pg_temp.ok((public.world_energia_info()::jsonb->>'cibo_per_energia')::int=20 and (public.world_sup_info()::jsonb->>'cibo_per_energia')::int=20, 'l’app riceve il rapporto nuovo dal server');
 \echo TUTTE LE PROVE SQL OK
 rollback;
