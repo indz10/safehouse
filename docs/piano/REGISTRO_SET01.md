@@ -1,0 +1,23 @@
+# Registro difetti — SET-01 (migrazione 071)
+
+Aggiornato al follow-up di revisione del 02/12/2026. Il registro completo (BUG-015–018 compresi) resta quello del revisore:
+qui ci sono solo le voci toccate o scoperte nel SET-01. Stato: **corretto** (con prova), **aperto** (da decidere), **fuori** (fuori da questo intervento).
+
+| Voce | Gravità | Evidenza | File / funzione | Impatto | Stato |
+|---|---|---|---|---|---|
+| BUG-001 Entra senza comprare | alta | t_set01.py, prova_set01.sql | p133 `s1Entra`, 071 `world_casa_entra` | con 0 mattoni non si poteva combattere | corretto |
+| BUG-002 bersaglio del guardiano | alta | riprodotto sulla 071 precedente: combattimento senza Entra con coordinate inventate | 071 `world_guardiano`, `world_inf_punti`, `w_inf_segna` | si poteva combattere su un posto scelto dal client | corretto: solo il punto che il server ha mostrato a quel giocatore (24 h) |
+| BUG-003 coordinate del client | media | coordinate scritte da un altro giocatore restavano per tutti | 071 `w_inf_segna` | un giocatore poteva "spostare" una casa per gli altri | corretto: un punto per giocatore |
+| BUG-004 appartamento che cambia | alta | prova_set01.sql | 071 `w_app_posto`, `w_inf_posto` | si esplorava un appartamento e si combatteva un altro | corretto |
+| BUG-004b capienza / posti riservati | media | riprodotto: palazzo da 3 con 2 posti riservati → dava `~a4` | 071 `w_inf_posto`, `w_app_posto` | appartamenti oltre il numero vero; ripiego sul n. 2 | corretto: capienza − riservati, nessun ripiego |
+| BUG-005 liberazione non più disponibile | alta | riprodotto: casa comprata durante lo scontro veniva liberata (con provviste) | 071 `world_scontro_fine`, `w_inf_disponibile` | provviste di una casa già di un altro; due vincitori quasi insieme | corretto: liberazione solo se ancora disponibile, una sola (prova con connessioni contemporanee) |
+| Funzioni interne aperte | alta | riprodotto: un giocatore chiamava `w_sorpresa` e vedeva cosa c'è dentro senza esplorare | 071 revoke su w_sorpresa, w_inf_stato, w_app_posto, w_inf_posto, w_inf_molt, w_prov_scala, w_inf_cfg, w_en_cfg, w_inf_segna, w_inf_disponibile; world_guardiano solo authenticated | informazioni nascoste e costo di Esplora aggirati | corretto |
+| BUG-013 spedizioni nascoste / Raccogli | alta | t_set01.py, prova_set01.sql | 071 `world_sup_info`, p133 `s1Raccogli` | ricompense non riscuotibili | corretto |
+| BUG-014 condominio come casa singola | alta | t_set01.py, prova_set01.sql | 071 `world_quote`, p21, p65, p133 | griglia persa dopo potenziamento | corretto |
+| BUG-019 Entra dopo Esplora | bloccante | riprodotto (t_set01b.py): il riquadro rifatto non sapeva la casa, Entra non faceva niente | p133 `infBox` avvolta (`s1Ctx`) | impossibile combattere dopo aver esplorato | corretto |
+| BUG-020 acquisto senza Compra | bloccante | riprodotto (t_set01b.py): `liberata:true` → `guardRiprova` → `world_buy` | p128 guardSheet (ramo `liberata`), p133 `GRD.last.intento` | casa comprata senza toccare Compra | corretto: si riapre la scheda aggiornata; si compra solo con 🔑 Compra ora |
+| Messaggio spedizioni con "10" fisso | bassa | 041 `world_sped_parti` | 071 `world_sped_parti` (solo il messaggio) | testo sbagliato se cambia il rapporto | corretto: legge `w_en_cfg` e rimanda alla Bottega |
+| R1 Edifici non verificati sul server | media | il server non ha una mappa: accetta qualsiasi id e coordinate del client (anche `world_buy`, già prima) | `world_casa_entra`, `world_buy`, `world_quote` | si può "entrare" in un edificio inventato; i premi restano dentro i tetti giornalieri (arena 30/giorno, provviste 5 case/giorno, 1 energia a scontro), quindi niente premi oltre il gioco normale | aperto: serve una fonte cartografica sul server (decisione dei soci) |
+| R2 Entra rivela la sorpresa gratis | media | `world_casa_entra` dice chi c'è dentro senza costo; 🔦 Esplora costa 1 energia | 071 `world_casa_entra`, 070 `world_esplora_casa` | Esplora diventa poco utile | aperto: costo da decidere dai soci (non cambiato) |
+| R3 Altre funzioni interne leggibili | bassa | 113 funzioni `w_*` di sola lettura (regole, formule, zombie del mondo) chiamabili da anon/authenticated; `w_squadra_tick` rifà il pasto della squadra (idempotente nel giorno) | migrazioni 012–070 | nessun premio o modifica indebita trovata; espongono regole e calcoli | aperto: proposta una migrazione che chiude tutte le `w_*` (l'app non le chiama mai) |
+| R4 Bacheca: anteprima dei messaggi privati | media | `world_feed_list` mostra le novità `dm` e `all_msg` a tutti (Mondo / Zona) con l'inizio del testo | `world_feed_list`, `w_tr_dm` | privacy dei messaggi | aperto: da correggere nel lavoro sui messaggi (fuori dal SET-01) |

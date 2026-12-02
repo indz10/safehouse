@@ -50,7 +50,8 @@ const _guardSheet84=guardSheet;guardSheet=function(d,n,a){if(n!=='world_buy')ret
     c.querySelector('[data-gvai]').onclick=async e=>{e.target.disabled=true;let r=null;
       try{const x=await SB.rpc('world_guardiano',{p_target:d.target,p_diff:diff,p_lat:a.p_lat==null?null:a.p_lat,p_lon:a.p_lon==null?null:a.p_lon});if(x.error)throw x.error;r=x.data;}catch(err){toast('Non riuscito: riprova');e.target.disabled=false;return;}
       if(!r||!r.ok){toast((r&&r.msg)||'Non riuscito');e.target.disabled=false;return;}
-      if(r.liberata){closeSheet();toast(r.msg);guardRiprova();return;}
+      /* SET-01 (BUG-020): già liberata o vuota → niente acquisto automatico: si riapre la scheda aggiornata della casa */
+      if(r.liberata){closeSheet();toast(r.msg);if(a&&a.p_bid)setTimeout(()=>wSheet(a.p_bid,a.p_lat,a.p_lon),300);return;}
       closeSheet();try{if(typeof vcOff==='function'&&VC.on)vcOff();}catch(x){}arnVai(r.id,g.ic);};});};
 /* nel risultato dell'arena: provviste e acquisto, due passi distinti */
 zEvery(()=>{try{if(typeof SB==='undefined'||!SB||SB.__inf84||!SB.rpc)return;const o=SB.rpc.bind(SB);

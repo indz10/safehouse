@@ -21,21 +21,28 @@ function s1Unita(c,q,bid,lat,lon){if(!c||!q||!q.condo||!q.griglia||c.querySelect
   c.querySelectorAll('[data-s1u]').forEach(b=>b.onclick=()=>{const h=L[+b.dataset.s1u];window.SHEET_BACK={t:'‹ Condominio',fn:()=>wSheet(bid,lat,lon)};houseSheet(h);});}
 const _wSheetS1=wSheet;wSheet=async function(bid,lat,lon){const r=await _wSheetS1.apply(this,arguments);
   try{const c=document.querySelector('#sheet.open .sheet-b');const Q=typeof F79!=='undefined'&&F79.q&&F79.q.r;if(c&&Q)s1Unita(c,Q,bid,lat,lon);
-    const box=c&&c.querySelector('.infbox');if(box){box.dataset.bid=bid;box.dataset.lat=lat;box.dataset.lon=lon;}}catch(e){}return r;};
+    s1Ctx(bid,lat,lon);}catch(e){}return r;};
+/* BUG-019: il riquadro .infbox si rifà (dopo 🔦 Esplora, dopo Entra su una casa vuota): ogni volta che infBox lo crea
+   gli si scrive quale casa è, così ⚔️ Entra chiama sempre il server */
+function s1Ctx(bid,lat,lon){const box=document.querySelector('#sheet.open .infbox');if(box&&bid){box.dataset.bid=bid;box.dataset.lat=lat;box.dataset.lon=lon;}}
+const _infBoxS1=infBox;infBox=async function(bid,lat,lon){const r=await _infBoxS1.apply(this,arguments);try{s1Ctx(bid,lat,lon);}catch(e){}return r;};
 /* ---------- 🏚️ ⚔️ Entra: combattere senza comprare ---------- */
 const _infBoxHTMLs1=infBoxHTML;infBoxHTML=function(d){let h=_infBoxHTMLs1.apply(this,arguments);if(!d||d.liberata)return h;
   const E=d.esplorata;if(E&&E.sorpresa==='vuota')return h;
   h=h.replace('Toccando Compra li affronti','Tocca ⚔️ Entra per affrontarli').replace('lo scopri toccando Compra, oppure mandando il superstite a guardare','lo scopri entrando (⚔️ Entra, non compri niente) oppure mandando il superstite a guardare');
   return h.replace(/<\/div>\s*$/,`<button class="btn" data-infentra>⚔️ Entra${E?'':' e guarda'}</button><small class="s1nota">Entrare non compra la casa: liberarla, prendere le provviste e comprarla sono tre passi diversi.</small></div>`);};
-async function s1Entra(btn){const box=btn.closest('.infbox');const bid=box&&box.dataset.bid,lat=box&&+box.dataset.lat,lon=box&&+box.dataset.lon;if(!bid)return;
+async function s1Entra(btn){const box=btn.closest('.infbox');const bid=box&&box.dataset.bid,lat=box&&+box.dataset.lat,lon=box&&+box.dataset.lon;if(!bid){toast('Riapri la scheda della casa e tocca di nuovo ⚔️ Entra');return;}
   btn.disabled=true;let r=null;try{const x=await SB.rpc('world_casa_entra',{p_bid:bid,p_lat:lat,p_lon:lon});if(x.error)throw x.error;r=x.data;}catch(e){toast('Non riuscito: riprova');btn.disabled=false;return;}
   if(!r||!r.ok){toast((r&&r.msg)||'Non riuscito');btn.disabled=false;return;}
-  if(r.guardiano){guardSheet(r,'world_buy',{p_bid:bid,p_lat:lat,p_lon:lon});return;}
-  toast(r.msg);box.remove();try{await infBox(bid,lat,lon);const nb=document.querySelector('#sheet.open .infbox');if(nb){nb.dataset.bid=bid;nb.dataset.lat=lat;nb.dataset.lon=lon;}}catch(e){}}
+  /* BUG-020: l'intento è "entra", non "compra": guardSheet usa world_buy solo per il tasto 🔑 Compra ora dopo la vittoria */
+  if(r.guardiano){guardSheet(r,'world_buy',{p_bid:bid,p_lat:lat,p_lon:lon});if(GRD.last)GRD.last.intento='entra';return;}
+  toast(r.msg);box.remove();try{await infBox(bid,lat,lon);}catch(e){}}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#sheet.open [data-infentra]');if(!b)return;e.stopPropagation();s1Entra(b);},true);
 /* il posto non è più quello mostrato: si riapre la scheda */
 zEvery(()=>{try{if(typeof SB==='undefined'||!SB||SB.__s1g||!SB.rpc)return;const o=SB.rpc.bind(SB);
   SB.rpc=async function(fn,a){const r=await o.apply(this,arguments);try{const d=r&&r.data;
+    /* follow-up: vinto ma la casa nel frattempo non era più libera (o l'ha liberata un altro un attimo prima) */
+    if(fn==='world_scontro_fine'&&d&&d.liberata_no)setTimeout(()=>toast('🔒 '+d.liberata_no),900);
     if(fn==='world_guardiano'&&d&&d.riapri){const L=typeof GRD!=='undefined'&&GRD.last;setTimeout(()=>{if(L&&L.a&&L.a.p_bid){closeSheet();wSheet(L.a.p_bid,L.a.p_lat,L.a.p_lon);}},900);}
     if(fn!=='world_energia_compra'&&fn!=='world_energia_info'&&d&&d.ok===false&&(d.energia===true||d.energia_poca||/^Serv\w*\b[^.]*\b(energia|⚡)/i.test(d.msg||'')))enPop(d.msg);}catch(e){}return r;};SB.__s1g=1;}catch(e){}},1000,'set01');
 /* ---------- 🎒 raccogliere le spedizioni da Missioni e dal superstite ---------- */

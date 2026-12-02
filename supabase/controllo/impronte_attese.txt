@@ -23,7 +23,7 @@ w_alleati_veri(uuid, uuid) c536c319c9
 w_allies_of(uuid) 90f83eb941
 w_ally_state(uuid, uuid) cf9a34567a
 w_ancora(uuid, bigint) 1571ce7ead
-w_app_posto(uuid, text) 054e1f9a92
+w_app_posto(uuid, text) 88976fc7b7
 w_appart(text) db6e5e2ae7
 w_are_allies(uuid, uuid) 7679ca8b18
 w_arena_cfg() 8b2dac01e6
@@ -122,9 +122,10 @@ w_in_alleanza(uuid, bigint) 5c963dd3f1
 w_inc_key(text, jsonb, integer) 09ae87c3b7
 w_incontri_cfg() b58cc87ad5
 w_inf_cfg() 4e757ef099
+w_inf_disponibile(uuid, text, double precision, double precision) fd755d86c1
 w_inf_molt(json) 42cb5e4a49
-w_inf_posto(uuid, text, json) 34ed38124c
-w_inf_segna(text, integer, double precision, double precision) a7cfa025fd
+w_inf_posto(uuid, text, json) 6e73ab70cb
+w_inf_segna(uuid, text, double precision, double precision) 265320ff9d
 w_inf_stato(text) f0567681be
 w_is_npc(text) 3be2525b23
 w_km(double precision, double precision, double precision, double precision) d1b3103a50
@@ -289,7 +290,7 @@ world_boss_fine(bigint, integer) fca7f71f8d
 world_boss_info() 629f6298cc
 world_boss_inizia() d442e7ddcb
 world_bottega_compra(text) 9c218790d7
-world_buy(text, double precision, double precision) f61161d597
+world_buy(text, double precision, double precision) c2e98815bb
 world_buy_mezzo(text) 1b907c13fd
 world_caccia_fine(bigint, integer) 578ccf45de
 world_caccia_inizia() 2f03ec55ac
@@ -297,7 +298,7 @@ world_cambio(text, text, integer, text) 779db072a5
 world_cambio_info() a23a8a092f
 world_cantiere_accelera(bigint) 8e164af3ed
 world_cantieri_miei() 0bafe5d417
-world_casa_entra(text, double precision, double precision) 0d4641919e
+world_casa_entra(text, double precision, double precision) b0cec79c46
 world_casa_info(text, double precision, double precision) bd2ec73611
 world_casa_provviste(text) b93132f480
 world_case_integrita() 206e0a54c5
@@ -336,7 +337,7 @@ world_edificio_info(text, double precision, double precision) 4f6d4fba96
 world_energia_compra(integer) b7a744affe
 world_energia_info() 7a3814d6c0
 world_errore(text, text, text, text, text, text) 48a398a86d
-world_esplora_casa(text, double precision, double precision) d13c435075
+world_esplora_casa(text, double precision, double precision) 173a72d2f0
 world_esplora_dove() bd72edfb12
 world_esplora_muovi(double precision, double precision, boolean) 101bb536ad
 world_eventi_qui(double precision, double precision) ffcc629650
@@ -356,7 +357,7 @@ world_gift_claim(bigint) 2023464b42
 world_gifts_in() 51ca60df01
 world_gioco_sequenza(bigint) babea32c8f
 world_give(uuid, text, integer, boolean) 3e93678e5a
-world_guardiano(text, text, double precision, double precision) a40c602dea
+world_guardiano(text, text, double precision, double precision) 2a30ac029f
 world_help_list() 451ff8492c
 world_home_vis(text) d2691098a9
 world_house_answer(uuid, boolean) 2237e540d9
@@ -412,7 +413,7 @@ world_ripara(text) b8cd44d9d0
 world_rivals() 9b44911f45
 world_saccheggia(uuid) 15affd0c16
 world_scontri_miei() 37fabaa793
-world_scontro_fine(bigint, text, integer, integer) de84250126
+world_scontro_fine(bigint, text, integer, integer) 33c713e7c8
 world_scontro_info(text) b6ed611ffa
 world_scontro_inizia(bigint) 3f7d21fa84
 world_scontro_parti(text, text, text, double precision, double precision, double precision) 50edf339f9
@@ -430,7 +431,7 @@ world_sfida_quartiere() 4d02fd8635
 world_shape_get(text, text) 9835883569
 world_shape_put(text, text, jsonb) 7175e28dda
 world_shout(uuid, integer) ab6a2241e6
-world_sped_parti(text, text, double precision, double precision) 79065144c5
+world_sped_parti(text, text, double precision, double precision) d57d828f82
 world_sped_raccogli(bigint) 2436643062
 world_squadra_info() 907eeda141
 world_squadra_porta(integer) a583b2707f
@@ -524,7 +525,8 @@ world_help 84c102f5
 world_help_given b0775a2b
 world_homes 4e376177
 world_house_req e60b8c36
-world_infestazioni b15b800b
+world_inf_punti 562e7b66
+world_infestazioni 88feb043
 world_liberate 829d5cae
 world_log a7c8214e
 world_orde_avvio 9ab1c358

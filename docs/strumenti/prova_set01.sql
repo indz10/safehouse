@@ -57,7 +57,7 @@ select min(i) g from generate_series(1000,1400) i where public.w_sorpresa('b:kG'
 select public.world_casa_entra('kG'||:g, 46.11, 10.11)::jsonb e \gset
 select pg_temp.ok((:'e'::jsonb->>'ok')::boolean and :'e'::jsonb->>'target'='b:kG'||:g and :'e'::jsonb ? 'guardiano', 'Entra senza mattoni: dice chi c''è');
 select pg_temp.ok(not exists(select 1 from world_buildings where building_id='kG'||:g and owner is not null), 'Entra non compra');
-select pg_temp.ok((select lat from world_infestazioni where posto='b:kG'||:g)=46.11, 'il server ricorda il punto');
+select pg_temp.ok((select lat from world_inf_punti where user_id='a3333333-3333-3333-3333-333333333333' and posto='b:kG'||:g)=46.11, 'il server ricorda il punto mostrato a chi entra');
 select public.world_guardiano('b:kG'||:g, 'facile', 1, 1)::jsonb gg \gset
 select pg_temp.ok((:'gg'::jsonb->>'ok')::boolean and (:'gg'::jsonb->>'id') is not null, 'combatte con 0 mattoni (coordinate del client ignorate)');
 select pg_temp.ok((select zlat from world_scontri where id=(:'gg'::jsonb->>'id')::bigint)=46.11, 'scontro sul punto vero');
@@ -242,5 +242,83 @@ update world_superstite set energia = 0, energia_at = now() where user_id='a3333
 select pg_temp.ok((public.world_energia_compra(5)::jsonb->>'n')::int=5, 'rapporto 20: 5 energia');
 select pg_temp.ok((select cibo from world_wallet where user_id='a3333333-3333-3333-3333-333333333333')=100, 'rapporto 20: costano 100 cibo');
 select pg_temp.ok((public.world_energia_info()::jsonb->>'cibo_per_energia')::int=20 and (public.world_sup_info()::jsonb->>'cibo_per_energia')::int=20, 'l’app riceve il rapporto nuovo dal server');
+
+-- ===================== follow-up di revisione (BUG-002/003/004/005, privilegi, messaggio spedizioni) =====================
+insert into auth.users(id) values ('a4444444-4444-4444-4444-444444444444') on conflict do nothing;
+insert into world_homes(user_id, building_id, lat, lon, status) values ('a4444444-4444-4444-4444-444444444444','hA4',46.003,10.003,'home') on conflict do nothing;
+do $$ begin perform public.w_wallet('a4444444-4444-4444-4444-444444444444'::uuid), public.w_sup('a4444444-4444-4444-4444-444444444444'::uuid); end $$;
+update world_superstite set energia = 10, energia_at = now() where user_id::text like 'a%';
+update world_wallet set mattoni = 100000 where user_id::text like 'a%';
+-- 🔒 privilegi: le funzioni interne non si chiamano dall'app (né anonimi né giocatori), quelle pubbliche sì
+select pg_temp.ok(bool_and(not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute')), 'funzioni interne chiuse a anon e authenticated')
+  from unnest(array['public.w_sorpresa(text, integer)','public.w_inf_stato(text)','public.w_app_posto(uuid, text)','public.w_inf_posto(uuid, text, json)',
+    'public.w_inf_segna(uuid, text, double precision, double precision)','public.w_inf_disponibile(uuid, text, double precision, double precision)',
+    'public.w_inf_molt(json)','public.w_prov_scala(jsonb, numeric)','public.w_inf_cfg()','public.w_en_cfg()']::regprocedure[]) f;
+select pg_temp.ok(has_function_privilege('service_role', 'public.w_sorpresa(text, integer)', 'execute'), 'il server (service_role) le può ancora usare');
+select pg_temp.ok(bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')), 'funzioni pubbliche aperte solo ai giocatori')
+  from unnest(array['public.world_casa_entra(text, double precision, double precision)','public.world_guardiano(text, text, double precision, double precision)',
+    'public.world_energia_compra(integer)','public.world_energia_info()','public.world_casa_info(text, double precision, double precision)',
+    'public.world_esplora_casa(text, double precision, double precision)','public.world_scontro_fine(bigint, text, integer, integer)']::regprocedure[]) f;
+-- da giocatore vero (ruolo authenticated): w_sorpresa rifiutata, Entra funziona
+select pg_temp.io('a4444444-4444-4444-4444-444444444444');
+select min(i) gp from generate_series(6000,6400) i where public.w_sorpresa('b:kP'||i,0)->>'sorpresa'='guardiano' \gset
+set role authenticated;
+do $$ begin perform public.w_sorpresa('b:kP1', 0); raise exception 'FALLITA: w_sorpresa chiamabile da un giocatore'; exception when insufficient_privilege then raise notice 'ok: w_sorpresa rifiutata a un giocatore'; end $$;
+do $$ begin perform public.w_inf_stato('b:kP1'); raise exception 'FALLITA: w_inf_stato chiamabile da un giocatore'; exception when insufficient_privilege then raise notice 'ok: w_inf_stato rifiutata a un giocatore'; end $$;
+select public.world_casa_entra('kP'||:gp, 46.95, 10.95)::jsonb pe \gset
+reset role;
+select pg_temp.ok((:'pe'::jsonb->>'ok')::boolean and :'pe'::jsonb ? 'guardiano', 'Entra funziona da giocatore vero');
+-- 📍 punti per giocatore: le coordinate sbagliate di un altro non spostano il tuo posto; senza Entra non si combatte
+select pg_temp.io('a2222222-2222-2222-2222-222222222222');
+select pg_temp.ok((public.world_guardiano('b:kP'||:gp, 'facile', 46.95, 10.95)::jsonb->>'riapri')::boolean, 'senza aver toccato Entra: niente combattimento (coordinate del client ignorate)');
+select public.world_casa_entra('kP'||:gp, 12.0, 80.0)::jsonb->>'ok' x \gset
+select pg_temp.io('a4444444-4444-4444-4444-444444444444');
+select pg_temp.ok((select lat from world_inf_punti where user_id='a4444444-4444-4444-4444-444444444444' and posto='b:kP'||:gp)=46.95, 'il punto di chi entra resta il suo anche se un altro scrive coordinate sbagliate');
+select public.world_guardiano('b:kP'||:gp, 'facile', 0, 0)::jsonb pg \gset
+select pg_temp.ok((:'pg'::jsonb->>'ok')::boolean and (select zlat from world_scontri where id=(:'pg'::jsonb->>'id')::bigint)=46.95, 'si combatte sul punto mostrato a te');
+-- 🏚️ BUG-005: vittoria dopo che un altro ha comprato la casa → niente liberazione (i premi dello scontro restano)
+select public.world_scontro_inizia((:'pg'::jsonb->>'id')::bigint)::jsonb->>'ok' i5 \gset
+update world_scontri set inizio = now() - interval '300 seconds' where id = (:'pg'::jsonb->>'id')::bigint;
+insert into world_buildings(building_id, lat, lon, owner, paid) values ('kP'||:gp, 46.95, 10.95, 'a1111111-1111-1111-1111-111111111111', 100);
+select public.world_scontro_fine((:'pg'::jsonb->>'id')::bigint, 'vinto', 999)::jsonb f5 \gset
+select pg_temp.ok((:'f5'::jsonb->>'vinto')::boolean and (:'f5'::jsonb->>'liberata') is null and (:'f5'::jsonb->>'liberata_no') is not null, 'comprata durante lo scontro: vinto ma non liberata');
+select pg_temp.ok(not exists(select 1 from world_infestazioni where posto='b:kP'||:gp and liberata_at is not null) and not exists(select 1 from world_liberate where target='b:kP'||:gp), 'nessuna liberazione registrata');
+select pg_temp.ok((select owner from world_buildings where building_id='kP'||:gp)='a1111111-1111-1111-1111-111111111111', 'la casa resta di chi l’ha comprata');
+-- due vincitori sullo stesso posto: libera solo il primo
+select min(i) g2b from generate_series(6500,6900) i where public.w_sorpresa('b:kQ'||i,0)->>'sorpresa'='guardiano' \gset
+select pg_temp.io('a4444444-4444-4444-4444-444444444444');
+select public.world_casa_entra('kQ'||:g2b, 46.96, 10.96)::jsonb->>'ok' x \gset
+select (public.world_guardiano('b:kQ'||:g2b, 'facile', 0, 0)::jsonb->>'id')::bigint q4 \gset
+select pg_temp.io('a2222222-2222-2222-2222-222222222222');
+select public.world_casa_entra('kQ'||:g2b, 46.96, 10.96)::jsonb->>'ok' x \gset
+select (public.world_guardiano('b:kQ'||:g2b, 'facile', 0, 0)::jsonb->>'id')::bigint q2 \gset
+select public.world_scontro_inizia(:q2)::jsonb->>'ok' x \gset
+update world_scontri set inizio = now() - interval '300 seconds' where id in (:q2, :q4);
+select public.world_scontro_fine(:q2, 'vinto', 999)::jsonb->>'liberata' l2 \gset
+select pg_temp.io('a4444444-4444-4444-4444-444444444444');
+select public.world_scontro_inizia(:q4)::jsonb->>'ok' x \gset
+update world_scontri set inizio = now() - interval '300 seconds' where id = :q4;
+select public.world_scontro_fine(:q4, 'vinto', 999)::jsonb f4 \gset
+select pg_temp.ok(:'l2'='b:kQ'||:g2b and (:'f4'::jsonb->>'liberata') is null and (:'f4'::jsonb->>'liberata_no') like '%prima di te%', 'due vincitori: liberata dal primo, il secondo no');
+select pg_temp.ok((select liberata_da from world_infestazioni where posto='b:kQ'||:g2b)='a2222222-2222-2222-2222-222222222222', 'la precedenza resta al primo');
+-- 🏢 capienza con i posti riservati, niente ripiego sul n. 2
+select min(i) cr from generate_series(7000,7400) i where public.w_sorpresa('b:kK'||i,0)->>'sorpresa'='vuota' \gset
+insert into world_unita(base,n,fonte) values ('kK'||:cr, 3, 'mappa') on conflict do nothing;
+insert into world_buildings(building_id, lat, lon, owner, paid) values ('kK'||:cr, 46.97, 10.97, 'a1111111-1111-1111-1111-111111111111', 100);
+insert into world_infestazioni(posto, ciclo, liberata_at, liberata_da) values ('b:kK'||:cr||'~a2', 0, now(), 'a2222222-2222-2222-2222-222222222222');
+select pg_temp.io('a3333333-3333-3333-3333-333333333333');
+select public.world_casa_entra('kK'||:cr, 46.97, 10.97)::jsonb ck3 \gset
+select pg_temp.ok(:'ck3'::jsonb->>'target'='b:kK'||:cr||'~a3', 'il 2 è riservato da un altro: tocca il 3');
+insert into world_infestazioni(posto, ciclo, liberata_at, liberata_da) values ('b:kK'||:cr||'~a3', 0, now(), 'a4444444-4444-4444-4444-444444444444') on conflict (posto) do update set liberata_at = now(), liberata_da = 'a4444444-4444-4444-4444-444444444444';
+delete from world_esplorazioni where user_id='a3333333-3333-3333-3333-333333333333' and posto like 'b:kK%';
+select public.world_casa_entra('kK'||:cr, 46.97, 10.97)::jsonb ck4 \gset
+select pg_temp.ok(not (:'ck4'::jsonb->>'ok')::boolean and coalesce(:'ck4'::jsonb->>'target','') = '', 'tutti i posti liberi sono riservati: niente posto (prima ripiegava sul 2)');
+select pg_temp.ok(not (public.world_buy('kK'||:cr, 46.97, 10.97)::jsonb->>'ok')::boolean and not exists(select 1 from world_buildings where building_id like 'kK'||:cr||'~a%' and owner='a3333333-3333-3333-3333-333333333333'), 'e non si compra un posto riservato');
+-- 🎒 messaggio "manca energia" delle spedizioni col rapporto del server
+select pg_temp.io('a2222222-2222-2222-2222-222222222222');
+update world_superstite set energia = 0, energia_at = now() where user_id='a2222222-2222-2222-2222-222222222222';
+delete from world_spedizioni where user_id='a2222222-2222-2222-2222-222222222222';
+select public.world_sped_parti('cibo', 'Prova', 46.0015, 10.0015)::jsonb->>'msg' m20 \gset
+select pg_temp.ok(:'m20' like '%🥫 20 = 🔋 1 in 🛒 Bottega%', 'messaggio spedizioni col rapporto del server (20 in questa prova)');
 \echo TUTTE LE PROVE SQL OK
 rollback;
