@@ -15,7 +15,7 @@ window.__mockSB={rpc:async(fn,a)=>{const M=__W;if(fn==='world_quote'&&M.qhome)re
       raggio_km:3+(g-1)+(U.abil.esploratore||0),max_sped:1+(U.equip.radio||0),serie:U.serie,serie_oggi:U.serie_oggi,share_oggi:U.share_oggi,inviti:{nuovi:0,valutati:0},notte:false,spedizioni:U.sp},error:null};}
   case'world_sped_parti':{const U=window.__SUP;if(U.sp.some(x=>x.stato==='via'))return{data:{ok:false,msg:'La squadra è già fuori'},error:null};U.energia-=1;
     U.sp.unshift({id:U.sp.length+1,kind:a.p_kind,nome:a.p_nome,lat:a.p_lat,lon:a.p_lon,km:0.5,start_at:new Date().toISOString(),end_at:new Date(Date.now()+(window.__SPED_SUBITO?-1000:18*60e3)).toISOString(),rischio:12,stato:'via'});return{data:{ok:true,id:U.sp.length,min:18,msg:'🎒 Partito! Torna fra 18 min'},error:null};}
-  case'world_sped_raccogli':{const U=window.__SUP;const x=U.sp.find(y=>y.id===a.p_id);if(!x||x.stato!=='via')return{data:{ok:false,msg:'Spedizione già raccolta'},error:null};x.stato='raccolta';x.esito={cibo:14,xp:13};U.xp+=13;
+  case'world_sped_raccogli':{const U=window.__SUP;const x=U.sp.find(y=>y.id===a.p_id);if(!x||x.stato!=='via')return{data:{ok:false,msg:'Spedizione già raccolta'},error:null};x.stato='raccolta';x.esito={cibo:14,xp:13};U.xp+=13;(window.__RACC=window.__RACC||[]).push(a.p_id);
     return{data:{ok:true,ko:false,legno:0,cibo:14,carb:0,energia:0,xp:13,mattoni:0,grado:3,salito:false,msg:'Spedizione riuscita'},error:null};}
   case'world_sup_abilita':{const U=window.__SUP;U.abil[a.p_k]=(U.abil[a.p_k]||0)+1;return{data:{ok:true,livello:U.abil[a.p_k],msg:'Abilità migliorata'},error:null};}
   case'world_sup_equip':{const U=window.__SUP;U.equip[a.p_k]=(U.equip[a.p_k]||0)+1;return{data:{ok:true,livello:U.equip[a.p_k],msg:'Costruito!'},error:null};}
@@ -69,14 +69,21 @@ window.__mockSB={rpc:async(fn,a)=>{const M=__W;if(fn==='world_quote'&&M.qhome)re
   case'world_rinforza':{window.__RFR=a;const x=((window.__PVP||{}).alleati||[]).find(y=>y.id===a.p_att);if(x){x.partito=true;x.arrivo=new Date(Date.now()+300e3).toISOString();}return{data:{ok:true,minuti:5,msg:'🛡️ Rinforzi partiti: arrivano fra 5 min'},error:null};}
   case'world_mezzi_info':{window.__MZI=a;const M=[['piedi','a piedi',5,0,0.8],['bici','in bici',15,0,0.9],['moto','in moto',40,1,1],['auto','in auto',60,1.5,1.2]];return{data:{ok:true,km:a.p_km,scelto:window.__MZS||null,usato:window.__MZS||'auto',carb:40,mezzi:M.map(m=>({mz:m[0],nome:m[1],kmh:m[2],min:Math.max(3,2+Math.ceil(a.p_km/m[2]*60)),carb:Math.ceil(a.p_km*m[3]),forza:m[4]}))},error:null};}
   case'world_mezzo_scegli':window.__MZS=a.p_mz==='migliore'?null:a.p_mz;return{data:{ok:true,msg:'🚗 Viaggerai '+a.p_mz},error:null};
-  case'world_energia_compra':window.__ENC=a;return{data:{ok:true,n:a.p_n,msg:'🔋 +'+a.p_n+' energia · 🥫 −'+10*a.p_n},error:null};
+  case'world_energia_compra':{window.__ENC=a;const U=window.__SUP,R=window.__mkRes||(window.__mkRes={legno:60,cibo:45,carb:25,left:100});let n=a.p_n;
+    if(U){const mx=10+(U.abil.resistenza||0);n=Math.max(0,Math.min(n,mx-U.energia,Math.floor(R.cibo/10)));if(n<1)return{data:{ok:false,msg:U.energia>=mx?'Energia già al massimo':'Servono 🥫 10 per 🔋 1'},error:null};U.energia+=n;R.cibo-=10*n;}
+    return{data:{ok:true,n,msg:'🔋 +'+n+' energia · 🥫 −'+10*n},error:null};}
+  case'world_energia_info':{const U=window.__SUP||{energia:6,abil:{}},R=window.__mkRes||(window.__mkRes={legno:60,cibo:45,carb:25,left:100});const mx=10+((U.abil||{}).resistenza||0);
+    return{data:{ok:true,cibo:R.cibo,energia:U.energia,energia_max:mx,cibo_per_energia:10,possibili:Math.max(0,Math.min(mx-U.energia,Math.floor(R.cibo/10)))},error:null};}
+  case'world_prova_energia':return{data:{ok:false,msg:'Serve 1 energia: si ricarica da sola'},error:null};
+  case'world_casa_entra':{window.__ENTRA=a;if(window.__GUARD&&!window.__GUARD.lib)return{data:{ok:true,guardiano:{tipo:'cane',nome:'Cane zombie',ic:'🐕',rar:2},nidiata:window.__GUARD.nid||null,sorpresa:window.__GUARD.nid?'nidiata':'guardiano',target:'b:'+a.p_bid,msg:'🧟 Dentro c’è un guardiano!'},error:null};
+    return{data:{ok:true,vuota:true,target:'b:'+a.p_bid,msg:'🏚️ Dentro non c’è nessuno: non serve combattere'},error:null};}
   case'world_gemme_info':{const G2=window.__GEMS=window.__GEMS||{n:40};return{data:{ok:true,gemme:G2.n,cfg:{provvisorio:true,min_per_gemma:6,subito_min:1,cambio:{cibo:10,legno:10,carb:8,mattoni:15},cambio_max:200,pacchetti:[{id:'p1',gemme:60,prezzo_cent:99}]},pagamenti:false,admin:!!window.__ADM,grado:3,xp:300,xp_prossimo:450,prossimo_livello:7,traguardi:[{id:'liv5',liv:5,gemme:20,nome:'G5',preso:false}],movimenti:[{delta:6,saldo:40,motivo:'Grado 3 raggiunto',test:false,at:new Date().toISOString()}],legacy:null},error:null};}
   case'world_gemme_converti':{const G2=window.__GEMS=window.__GEMS||{n:40};window.__CONV=a;G2.n-=a.p_gemme;return{data:{ok:true,ricevi:a.p_gemme*10,msg:'💎 −'+a.p_gemme},error:null};}
   case'world_completa_subito':{const G2=window.__GEMS=window.__GEMS||{n:40};window.__SUB=a;G2.n-=a.p_costo_visto;return{data:{ok:true,costo:a.p_costo_visto,gemme:G2.n,msg:'⚡ Fatto'},error:null};}
   case'world_missioni':{const M=window.__MIS||[{tipo:'cantiere',id:3,ic:'🏗️',titolo:'Potenziamento barricate → 3',meta:'❤️ Casa tua',inizio:new Date(Date.now()-60e3).toISOString(),fine:new Date(Date.now()+1500e3).toISOString(),secondi:1500,gemme:5},
       {tipo:'spedizione',id:4,ic:'🎒',titolo:'Spedizione',meta:'Super · 1,2 km',inizio:new Date(Date.now()-900e3).toISOString(),fine:new Date(Date.now()-5e3).toISOString(),secondi:0,pronto:true,gemme:null},
       {tipo:'arrivo',id:5,ic:'🚨',titolo:'Attacco in arrivo da @bruno',meta:'❤️ Casa tua',inizio:new Date(Date.now()-60e3).toISOString(),fine:new Date(Date.now()+600e3).toISOString(),secondi:600}];
-    return{data:{ok:true,cfg:{min_per_gemma:6,subito_min:1},missioni:M},error:null};}
+    return{data:{ok:true,cfg:{min_per_gemma:6,subito_min:1},missioni:M.filter(m=>!(m.tipo==='spedizione'&&(window.__RACC||[]).includes(m.id)))},error:null};}
   case'world_esplora_dove':return{data:window.__EXP?{ok:true,...window.__EXP}:{ok:true},error:null};
   case'world_esplora_muovi':{window.__EXPN=(window.__EXPN||0)+1;window.__EXP={lat:a.p_lat,lon:a.p_lon};return{data:{ok:true,lat:a.p_lat,lon:a.p_lon},error:null};}
   case'world_cuori_info':{const C=window.__CU=window.__CU||{cuori:3,max:4,prossimo_s:0};return{data:Object.assign({ok:true,costo:(C.max-C.cuori)*2,ricarica_min:30},C),error:null};}

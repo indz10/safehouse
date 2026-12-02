@@ -110,10 +110,11 @@ async function wDrawMap(lm,force){await wDrawMapBase(lm,force);setTimeout(()=>wD
 async function wSheet(bid,lat,lon){
   let q=null;
   try{q=await wRpc('world_quote',{p_bid:bid,p_lat:lat,p_lon:lon});}catch(e){}
-  if(q&&['mine','myhome','mypending'].includes(q.status)&&S.user){const pick=()=>{const H=myHouses();const want=q.status==='mine'?H.filter(x=>!x.home):H.filter(x=>x.home);
+  const condo=!!(q&&q.condo&&q.griglia);   // SET-01 (BUG-014): un condominio apre sempre la griglia, la tua unità è una casella
+  if(q&&!condo&&['mine','myhome','mypending'].includes(q.status)&&S.user){const pick=()=>{const H=myHouses();const want=q.status==='mine'?H.filter(x=>!x.home):H.filter(x=>x.home);
       return want.find(x=>x.bid&&x.bid===bid)||want.map(x=>[x,trM(x.lat,x.lon,lat,lon)]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]).find(x=>trM(x.lat,x.lon,lat,lon)<120);};
     let h=pick();if(!h){try{await wMine(true);}catch(e){}h=pick();}if(h)return houseSheet(h);}
-  if(!q||q.status!=='home')return wSheetEdificio(bid,lat,lon);
+  if(!q||q.status!=='home')return wSheetEdificio(bid,lat,lon,q);
   const R=q.residents||[];
   const pend=!!q.pending;
   openSheet(R.length?`🏠 Casa di @${esc(R[0].nick)}${R.length>1?' e altri':''}`:'🏠 Casa abitata',`
@@ -125,8 +126,9 @@ async function wSheet(bid,lat,lon){
     card=>{card.querySelectorAll('[data-abp]').forEach(b=>b.onclick=()=>playerSheet(b.dataset.abp));card.querySelectorAll('[data-abm]').forEach(b=>b.onclick=()=>dmSheet(b.dataset.abm,b.dataset.n));});
   /* casa vera incustodita: si può saccheggiare (migrazione 014, p78) */
   try{await trrSection(document.querySelector('#sheet.open .sheet-b'),bid,lat,lon);}catch(e){}}
-async function wSheetEdificio(bid,lat,lon){
-  const h=myHouses().find(x=>(x.bid&&x.bid===bid)||(Math.abs(x.lat-lat)<.0002&&Math.abs(x.lon-lon)<.0003));let r;
+async function wSheetEdificio(bid,lat,lon,q){
+  /* SET-01: se il server ha risposto decide lui (edifici vicini diversi non si confondono); per vicinanza solo senza risposta */
+  const h=q?(q.condo?null:myHouses().find(x=>x.bid&&x.bid===bid)):myHouses().find(x=>(x.bid&&x.bid===bid)||(Math.abs(x.lat-lat)<.0002&&Math.abs(x.lon-lon)<.0003));let r;
   if(h&&S.user)r=await houseSheet(h);else{await wSheetBase(bid,lat,lon);
     await (async()=>{try{const c=document.querySelector('#sheet.open .bzc-cat');if(c&&/simulato/.test(c.textContent)){const h=document.querySelector('#sheet.open .bzc-t h4');if(h)h.textContent='🤖 @'+npcNick(bid);
     const box=document.querySelector('#sheet.open .bzc');if(box&&!box.querySelector('.npcn'))box.insertAdjacentHTML('afterend','<p class="npcn muted" style="font-size:12.5px;margin:8px 0 0">È un <b>personaggio del gioco</b>, non una persona: tiene vivo il mondo finché arrivano giocatori veri. Puoi comprargli la casa (+30%). Se l’abitante vero si iscrive, la casa passa a lui con le regole di sempre.</p>');}}catch(e){}})();}

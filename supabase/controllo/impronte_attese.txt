@@ -23,7 +23,7 @@ w_alleati_veri(uuid, uuid) c536c319c9
 w_allies_of(uuid) 90f83eb941
 w_ally_state(uuid, uuid) cf9a34567a
 w_ancora(uuid, bigint) 1571ce7ead
-w_app_posto(uuid, text) 8d55ae879b
+w_app_posto(uuid, text) 054e1f9a92
 w_appart(text) db6e5e2ae7
 w_are_allies(uuid, uuid) 7679ca8b18
 w_arena_cfg() 8b2dac01e6
@@ -89,6 +89,7 @@ w_dist_km(uuid, uuid) 4b9f72bf4f
 w_dist_pt(uuid, double precision, double precision) c3d853156b
 w_dot(uuid) 2eda15dce6
 w_en_add(uuid, integer) bbbd4e4ff9
+w_en_cfg() ff702d2045
 w_en_max(jsonb) 8a3f3d1692
 w_en_ric(jsonb) 14229acc85
 w_eq(jsonb, text) de48d8f850
@@ -122,7 +123,8 @@ w_inc_key(text, jsonb, integer) 09ae87c3b7
 w_incontri_cfg() b58cc87ad5
 w_inf_cfg() 4e757ef099
 w_inf_molt(json) 42cb5e4a49
-w_inf_posto(uuid, text, json) aa40ae9134
+w_inf_posto(uuid, text, json) 34ed38124c
+w_inf_segna(text, integer, double precision, double precision) a7cfa025fd
 w_inf_stato(text) f0567681be
 w_is_npc(text) 3be2525b23
 w_km(double precision, double precision, double precision, double precision) d1b3103a50
@@ -287,7 +289,7 @@ world_boss_fine(bigint, integer) fca7f71f8d
 world_boss_info() 629f6298cc
 world_boss_inizia() d442e7ddcb
 world_bottega_compra(text) 9c218790d7
-world_buy(text, double precision, double precision) c6478ecc20
+world_buy(text, double precision, double precision) f61161d597
 world_buy_mezzo(text) 1b907c13fd
 world_caccia_fine(bigint, integer) 578ccf45de
 world_caccia_inizia() 2f03ec55ac
@@ -295,7 +297,8 @@ world_cambio(text, text, integer, text) 779db072a5
 world_cambio_info() a23a8a092f
 world_cantiere_accelera(bigint) 8e164af3ed
 world_cantieri_miei() 0bafe5d417
-world_casa_info(text, double precision, double precision) 8a83a99597
+world_casa_entra(text, double precision, double precision) 0d4641919e
+world_casa_info(text, double precision, double precision) bd2ec73611
 world_casa_provviste(text) b93132f480
 world_case_integrita() 206e0a54c5
 world_case_stato() d1a22a0395
@@ -330,9 +333,10 @@ world_dm_send(uuid, text) 8750519757
 world_dm_threads() 3560c66838
 world_earn(text) 6f25c35070
 world_edificio_info(text, double precision, double precision) 4f6d4fba96
-world_energia_compra(integer) b4c89976d1
+world_energia_compra(integer) b7a744affe
+world_energia_info() 7a3814d6c0
 world_errore(text, text, text, text, text, text) 48a398a86d
-world_esplora_casa(text, double precision, double precision) cb861cc8db
+world_esplora_casa(text, double precision, double precision) d13c435075
 world_esplora_dove() bd72edfb12
 world_esplora_muovi(double precision, double precision, boolean) 101bb536ad
 world_eventi_qui(double precision, double precision) ffcc629650
@@ -352,7 +356,7 @@ world_gift_claim(bigint) 2023464b42
 world_gifts_in() 51ca60df01
 world_gioco_sequenza(bigint) babea32c8f
 world_give(uuid, text, integer, boolean) 3e93678e5a
-world_guardiano(text, text, double precision, double precision) b3657a3f37
+world_guardiano(text, text, double precision, double precision) a40c602dea
 world_help_list() 451ff8492c
 world_home_vis(text) d2691098a9
 world_house_answer(uuid, boolean) 2237e540d9
@@ -388,7 +392,7 @@ world_presidi_seed(jsonb) 1c226fcbed
 world_presidio_guardia(text) 339c3076ed
 world_presidio_lascia(text) 2e26b385d7
 world_presidio_occupa(text) 0ab95336a4
-world_quote(text, double precision, double precision) 5a3d112993
+world_quote(text, double precision, double precision) 03368c00e1
 world_raduno_annulla(bigint) 36ec8eee9b
 world_raduno_crea(bigint, uuid, text, integer) bb621f8df3
 world_raduno_parti(bigint) e141322930
@@ -436,7 +440,7 @@ world_sup_abilita(text) b0fb01f2e0
 world_sup_crea(text, jsonb) 0e048b36af
 world_sup_equip(text) 74fca9ad78
 world_sup_extra() a9fc9d8d31
-world_sup_info() 854e62b7dc
+world_sup_info() ef7a5e3fd9
 world_sup_potenzia(text) 93fb843419
 world_sup_profilo() f98da7a4c2
 world_sup_serie() a2c797e540
@@ -520,7 +524,7 @@ world_help 84c102f5
 world_help_given b0775a2b
 world_homes 4e376177
 world_house_req e60b8c36
-world_infestazioni 88feb043
+world_infestazioni b15b800b
 world_liberate 829d5cae
 world_log a7c8214e
 world_orde_avvio 9ab1c358

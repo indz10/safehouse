@@ -136,6 +136,10 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 - **Notifiche della piazza** (richiesta 11/11): migrazione 007 + funzione Edge `zsh-push` aggiornata: al massimo un avviso ogni 30 minuti con l'ultimo messaggio della piazza della tua zona (o anche del Mondo), scelta in 🔔 Notifiche delle orde; toccando l'avviso si apre la Piazza.
 - **Il telefono dell'amico** (Android, foto 11/11): l'app non si collegava al server ("Cannot read properties of null (reading 'rpc')": 0 Mattoni, casa "non ancora nel mondo"). La libreria di Supabase arrivava solo da jsdelivr, irraggiungibile da quella rete: ora è nel nostro sito, con due riserve e nuovo tentativo quando torna la rete; "Controlla il mio gioco" dice se il server è collegato. Corretto anche l'errore vZona (analisi della zona finita dopo aver cambiato pagina) e tolti i messaggi "Esegui il file ….sql su Supabase".
 
+## Ordine di lavoro (aggiornato 02/12/2026)
+1. **SET-01 — Correzioni prioritarie** (migrazione 071): ha la precedenza su tutto il resto. Esplorazione (resta istantanea, solo energia), ⚔️ Entra nelle case infestate senza comprare (BUG-001), controllo del bersaglio del guardiano (BUG-002), appartamento che resta lo stesso dall'esplorazione all'acquisto (BUG-004), 🎒 Raccogli da Missioni e spedizioni in corso sempre visibili (BUG-013), condominio che resta condominio con la tua unità dentro (BUG-014), 🥫 → 🔋 senza tetto giornaliero. Dopo la PR ci si ferma per la revisione indipendente.
+2. Poi la roadmap riprende da dove era, senza togliere niente di quanto pianificato: **87b** superstite e mezzi in viaggio disegnati sulla mappa unica; le funzioni future (comunità, specializzazioni, diplomazia, spionaggio, bilanciamento) solo dopo approvazione.
+
 ## Stato
 | Fase | Stato | PR | Note |
 |---|---|---|---|
@@ -219,3 +223,4 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 | 86 | ✅ (nessun SQL) | — | 🗺️ mappe: rotazione a 360° (Mondo e Gioco), bussola col nord, 👁️ Mostra (case, superstiti, risorse, nemici), mezzo girato con la mappa; documento "Mappe — proposta e valutazione" |
 | 87 | ✅ (nessun SQL) | — | 🗺️ mappa unica: niente tasto Gioco in basso, tasti per giocare a sinistra e casa/amici a destra coi numeri, stile più dettagliato a fumetto (asfalto, riga gialla, vie come cartelli, civici), ADESSO abbassato |
 | 88 | ✅ (nessun SQL) | — | 🏙️ la Mappa parte in 3D (palazzi, finestre, luce, colline), zombie e casse come modelli 3D, posti del 3D toccabili; scelta 3D spento ricordata |
+| SET-01 | in revisione (migrazione 071) | — | correzioni prioritarie: ⚔️ Entra senza comprare, bersaglio del guardiano controllato, appartamento fisso dall'esplorazione all'acquisto, 📦 Raccogli da Missioni e spedizioni sempre visibili, condominio con la tua unità (griglia + "La tua unità qui"), 🥫 → 🔋 senza tetto giornaliero |

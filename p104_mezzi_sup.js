@@ -4,7 +4,7 @@
    - Linguetta "🚗 Mezzi" in cima al superstite (al posto di "Come si cresce", che resta in fondo alla scheda):
      ogni mezzo con velocità, cosa consuma (🔋 a piedi e in bici, ⛽ al km a motore), quanto bottino porta (capienza),
      prezzo in Bottega; "Usa questo" (world_mezzo_scegli) o "Compra" (world_buy_mezzo).
-   - 🥫 → 🔋: world_energia_compra (🥫 10 = 🔋 1, max 10 al giorno).
+   - 🥫 → 🔋: world_energia_compra (🥫 10 = 🔋 1, senza tetto giornaliero: SET-01, sezione enFill di p133).
    - Le spedizioni chiedono da quale casa partire, come le casse (PART_SEL di p100).
    ========================================================= */
 MZ.furgone=['🚐','Furgone',20,45,9,'×1,1'];if(MZ_ORD.indexOf('furgone')<0)MZ_ORD.push('furgone');
@@ -14,8 +14,8 @@ const mzN=v=>String(v).replace('.',',');
 async function supMezzi(box){box.innerHTML='<p><span class="spin"></span></p>';let d=null;try{const r=await SB.rpc('world_mezzo');d=r.data;}catch(e){}
   let info=null;try{info=await mzInfo(3);}catch(e){}const io=MZ_ORD.indexOf((d&&d.mezzo)||'piedi');const sc=(info&&info.usato)||(d&&d.mezzo)||'piedi';const sp=SUP.d||{};
   if(!box.isConnected)return;
-  box.innerHTML=`<div class="mzen"><div><b>🔋 Energia ${sp.energia??'?'}/${sp.energia_max??'?'}</b><small>A piedi e in bici il superstite si stanca; con i mezzi a motore usa solo ⛽. 🥫 10 = 🔋 1 (max 10 al giorno).</small></div>
-      <button class="btn small" data-mzen="1">🥫10 → 🔋1</button><button class="btn small ghost" data-mzen="5">🥫50 → 🔋5</button></div>
+  box.innerHTML=`<div class="mzen"><div><b>🔋 Energia ${sp.energia??'?'}/${sp.energia_max??'?'}</b><small>A piedi e in bici il superstite si stanca; con i mezzi a motore usa solo ⛽. Puoi ricaricarla col cibo qui sotto.</small></div></div>
+    <div class="enbox"></div>
     <p class="muted" style="font-size:13px;margin:6px 0">Il tempo di ogni viaggio è la distanza vera sulla mappa diviso la velocità. Più grande il mezzo, più scorte riporta dalle spedizioni e dalle casse.</p>
     ${MZ_ORD.map((k,i)=>{const m=MZ[k],s=MZS[k],ho=i<=io,on=k===sc;return`<div class="mzcard ${on?'on':''} ${ho?'':'no'}"><span class="mzic">${m[0]}</span><div><b>${m[1]}${on?' · in uso':''}</b>
       <small>⏱️ ${m[3]} km/h · ${s.carb?`⛽ ${mzN(s.carb)} al km (niente energia)`:`🔋 ${s.en}`} · 🎒 bottino ×${mzN(s.cap)} · arriva fino a ${m[2]} km</small>
@@ -26,8 +26,7 @@ async function supMezzi(box){box.innerHTML='<p><span class="spin"></span></p>';l
   box.querySelectorAll('[data-mzuse],[data-mzmig]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const{data}=await SB.rpc('world_mezzo_scegli',{p_mz:b.dataset.mzuse||'migliore'});toast(data.msg);}catch(e){toast('Non riuscito');}await mzUsoLoad();supMezzi(box);});
   box.querySelectorAll('[data-mzbuy]').forEach(b=>b.onclick=async()=>{const k=b.dataset.mzbuy;if(!confirm(`Comprare ${MZ[k][1]} per ${wNum(MZS[k].pr)} Mattoni?`))return;b.disabled=true;
     try{const{data}=await SB.rpc('world_buy_mezzo',{p_mezzo:k});toast((data.ok?MZ[k][0]+' ':'')+data.msg);if(data.ok){try{await wMine(true);}catch(e){}}}catch(e){toast('Non riuscito');}await mzUsoLoad();supMezzi(box);});
-  box.querySelectorAll('[data-mzen]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const{data}=await SB.rpc('world_energia_compra',{p_n:+b.dataset.mzen});toast(data.msg);}catch(e){toast('Non riuscito');}
-    RES.t=0;try{resLoad(true);await supLoad(true);}catch(e){}supMezzi(box);});
+  try{if(typeof enFill==='function')enFill(box,()=>supMezzi(box));}catch(e){}
   box.querySelector('[data-mzcome]').onclick=()=>supSheet('come');}
 /* la lista delle spedizioni (supCalc) usa il mezzo scelto: a motore niente energia, tempo e bottino del mezzo */
 let MZU=null;const MZV={piedi:5,bici:15,moto:40,auto:60,fuori:50,furgone:45};
