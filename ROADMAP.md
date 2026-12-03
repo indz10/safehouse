@@ -138,7 +138,8 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 
 ## Ordine di lavoro (aggiornato 02/12/2026)
 1. **SET-01 — Correzioni prioritarie** (migrazione 071): ha la precedenza su tutto il resto. Esplorazione (resta istantanea, solo energia), ⚔️ Entra nelle case infestate senza comprare (BUG-001), controllo del bersaglio del guardiano (BUG-002), appartamento che resta lo stesso dall'esplorazione all'acquisto (BUG-004), 🎒 Raccogli da Missioni e spedizioni in corso sempre visibili (BUG-013), condominio che resta condominio con la tua unità dentro (BUG-014), 🥫 → 🔋 senza tetto giornaliero. Dopo la PR ci si ferma per la revisione indipendente.
-2. Poi la roadmap riprende da dove era, senza togliere niente di quanto pianificato: **87b** superstite e mezzi in viaggio disegnati sulla mappa unica; le funzioni future (comunità, specializzazioni, diplomazia, spionaggio, bilanciamento) solo dopo approvazione.
+2. **💬 Messaggi 2.0** (migrazione 072, richiesta di Alessandro del 02/12): chat affidabile, rubrica, gruppi, profilo con foto; corregge anche la privacy della bacheca (R4 del registro SET-01).
+3. Poi la roadmap riprende da dove era, senza togliere niente di quanto pianificato: **87b** superstite e mezzi in viaggio disegnati sulla mappa unica; le funzioni future (comunità, specializzazioni, diplomazia, spionaggio, bilanciamento) solo dopo approvazione.
 
 ## Stato
 | Fase | Stato | PR | Note |
@@ -224,3 +225,4 @@ Una sola funzione `go`, `openSheet`, `houseSheet`, `renderHome`, `liveMap`. Un u
 | 87 | ✅ (nessun SQL) | — | 🗺️ mappa unica: niente tasto Gioco in basso, tasti per giocare a sinistra e casa/amici a destra coi numeri, stile più dettagliato a fumetto (asfalto, riga gialla, vie come cartelli, civici), ADESSO abbassato |
 | 88 | ✅ (nessun SQL) | — | 🏙️ la Mappa parte in 3D (palazzi, finestre, luce, colline), zombie e casse come modelli 3D, posti del 3D toccabili; scelta 3D spento ricordata |
 | SET-01 | fatta (migrazione 071, eseguita 03/12) | #137 | correzioni prioritarie: ⚔️ Entra senza comprare, bersaglio del guardiano controllato, appartamento fisso dall'esplorazione all'acquisto, 📦 Raccogli da Missioni e spedizioni sempre visibili, condominio con la tua unità (griglia + "La tua unità qui"), 🥫 → 🔋 senza tetto giornaliero; follow-up: Entra dopo Esplora, Entra non compra mai, punti per giocatore, posti riservati, liberazione solo se disponibile, funzioni interne chiuse (registro in docs/piano/REGISTRO_SET01.md) |
+| Messaggi 2.0 | in revisione (migrazione 072) | — | 💬 chat affidabile (tempo reale, ✓✓, Riprova, pagine, elimina, foto), 📒 rubrica, 👥 gruppi, 👤 profilo con foto e "chi può scrivermi", 🚩 foto segnalate in admin; privacy: la bacheca non mostra più i messaggi privati degli altri |

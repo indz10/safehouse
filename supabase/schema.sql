@@ -37,6 +37,35 @@ begin
 end $$;
 
 --
+-- Name: admin_foto_segnalate(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_foto_segnalate() RETURNS json
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select case when not public.is_admin() then json_build_object('ok', false) else json_build_object('ok', true, 'foto', coalesce((
+    select json_agg(json_build_object('path', s.path, 'n', s.n, 'ultima', s.ultima, 'motivi', s.motivi, 'di', public.w_nick(split_part(s.path, '/', 1)::uuid),
+             'tolta', public.w_m2_tolta(s.path), 'bucket', case when exists (select 1 from public.world_profilo pr where pr.foto = s.path) then 'zsh-profili' else 'zsh-chat' end)
+             order by s.ultima desc)
+    from (select path, count(*) as n, max(at) as ultima, array_agg(motivo) filter (where motivo is not null) as motivi from public.world_foto_segnala group by path) s), '[]'::json)) end; $$;
+
+--
+-- Name: admin_foto_togli(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_foto_togli(p_path text, p_on boolean) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not public.is_admin() then return json_build_object('ok', false, 'msg', 'Solo admin'); end if;
+  if p_on then insert into public.world_foto_tolte(path, da, auto) values (p_path, auth.uid(), false) on conflict (path) do update set auto = false, da = auth.uid(), at = now();
+  else delete from public.world_foto_tolte where path = p_path; delete from public.world_foto_segnala where path = p_path; end if;
+  return json_build_object('ok', true);
+end $$;
+
+--
 -- Name: admin_link_sponsor(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2427,6 +2456,108 @@ CREATE FUNCTION public.w_lvl_of(p_user uuid) RETURNS integer
 $$;
 
 --
+-- Name: w_m2_cfg(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_cfg() RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select jsonb_build_object('pagina', 40, 'dm_ogni_s', 1, 'dm_giorno', 300, 'cancella_min', 60, 'bio_max', 160,
+    'gruppo_max', 20, 'gruppi_max', 10, 'gruppo_avviso_min', 30, 'segnalazioni_nascondi', 3, 'online_min', 6); $$;
+
+--
+-- Name: w_m2_contatto(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_contatto(a uuid, b uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select a is not null and b is not null and a <> b and (
+       exists (select 1 from public.w_allies_of(a) u where u = b)
+    or exists (select 1 from public.world_favs f where (f.user_id = a and f.fav = b) or (f.user_id = b and f.fav = a))
+    or exists (select 1 from public.world_dm d where (d.from_u = a and d.to_u = b) or (d.from_u = b and d.to_u = a))
+    or exists (select 1 from public.world_gruppi_membri x join public.world_gruppi_membri y on y.gruppo_id = x.gruppo_id where x.user_id = a and y.user_id = b)); $$;
+
+--
+-- Name: w_m2_foto_di(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_foto_di(p_user uuid, p_me uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select case when pr.foto is null or public.w_m2_tolta(pr.foto) then null
+              when pr.foto_vis = 'tutti' or p_me = p_user or public.w_m2_contatto(p_me, p_user) then pr.foto end
+  from public.world_profilo pr where pr.user_id = p_user; $$;
+
+--
+-- Name: w_m2_foto_ok(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_foto_ok(p_path text, p_user uuid) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    AS $_$
+  select p_path is not null and p_user is not null and p_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|webp)$' and split_part(p_path, '/', 1) = p_user::text; $_$;
+
+--
+-- Name: w_m2_foto_vedo(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_foto_vedo(p_name text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select auth.uid() is not null and (not public.w_m2_tolta(p_name) or public.is_admin()) and (
+       split_part(p_name, '/', 1) = auth.uid()::text
+    -- l'admin vede solo le foto segnalate, per decidere se toglierle
+    or (public.is_admin() and exists (select 1 from public.world_foto_segnala s where s.path = p_name))
+    or exists (select 1 from public.world_dm d where d.foto = p_name and not d.cancellato and (d.from_u = auth.uid() or d.to_u = auth.uid()))
+    or exists (select 1 from public.world_gruppi_msg g join public.world_gruppi_membri m on m.gruppo_id = g.gruppo_id and m.user_id = auth.uid()
+                where g.foto = p_name and not g.cancellato)); $$;
+
+--
+-- Name: w_m2_membro(bigint, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_membro(p_gid bigint, p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select exists (select 1 from public.world_gruppi_membri m where m.gruppo_id = p_gid and m.user_id = p_user); $$;
+
+--
+-- Name: w_m2_online(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_online(p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce((select p.visibile and p.seen_at > now() - make_interval(mins => (public.w_m2_cfg()->>'online_min')::int)
+    from public.profili_pubblici p where p.user_id = p_user), false); $$;
+
+--
+-- Name: w_m2_sono_membro(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_sono_membro(p_gid bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select public.w_m2_membro(p_gid, auth.uid()); $$;
+
+--
+-- Name: w_m2_tolta(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_m2_tolta(p_path text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select p_path is not null and exists (select 1 from public.world_foto_tolte t where t.path = p_path); $$;
+
+--
 -- Name: w_max(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3982,7 +4113,7 @@ CREATE FUNCTION public.w_tr_dm() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-begin perform public.w_feed_add('dm', new.from_u, new.to_u, null, null, left(new.body, 60)); return new; end $$;
+begin perform public.w_feed_add('dm', new.from_u, new.to_u, null, null, left(case when new.body = '' and new.foto is not null then '📷 Foto' else new.body end, 60)); return new; end $$;
 
 --
 -- Name: w_tr_feed(); Type: FUNCTION; Schema: public; Owner: -
@@ -4034,6 +4165,28 @@ begin
       body := jsonb_build_object('task','feed','user',new.target,'secret',s));
   exception when others then null; -- mai bloccare l'azione del giocatore: ci pensa il giro dei 10 minuti
   end;
+  return new;
+end $$;
+
+--
+-- Name: w_tr_gruppo_msg(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_tr_gruppo_msg() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare m record; nm text; mn int := (public.w_m2_cfg()->>'gruppo_avviso_min')::int;
+begin
+  select nome into nm from public.world_gruppi where id = new.gruppo_id;
+  for m in select user_id from public.world_gruppi_membri where gruppo_id = new.gruppo_id and user_id <> new.from_u loop
+    if exists (select 1 from public.world_blocks bl where bl.user_id = m.user_id and bl.blocked = new.from_u) then continue; end if;
+    if not exists (select 1 from public.world_feed f where f.target = m.user_id and f.kind = 'gruppo_msg' and split_part(f.info, '|', 1) = new.gruppo_id::text
+                     and f.created_at > now() - make_interval(mins => mn)) then
+      perform public.w_feed_add('gruppo_msg', new.from_u, m.user_id, null, null,
+        new.gruppo_id || '|' || left(nm || ': ' || case when new.body = '' and new.foto is not null then '📷 Foto' else new.body end, 70));
+    end if;
+  end loop;
   return new;
 end $$;
 
@@ -6490,6 +6643,60 @@ begin
 end $$;
 
 --
+-- Name: world_dm_cancella(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_dm_cancella(p_id bigint) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); d public.world_dm;
+begin
+  select * into d from public.world_dm where id = p_id and from_u = me for update;
+  if d.id is null then return json_build_object('ok', false, 'msg', 'Messaggio non trovato'); end if;
+  if d.created_at < now() - make_interval(mins => (public.w_m2_cfg()->>'cancella_min')::int) then
+    return json_build_object('ok', false, 'msg', 'Si può eliminare solo entro un’ora'); end if;
+  update public.world_dm set cancellato = true, body = '', foto = null where id = p_id;
+  return json_build_object('ok', true, 'msg', '🗑️ Messaggio eliminato per tutti');
+end $$;
+
+--
+-- Name: world_dm_invia(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_dm_invia(p_to uuid, p_body text, p_foto text, p_chiave text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); b text := btrim(coalesce(p_body, '')); k jsonb := public.w_m2_cfg(); d public.world_dm; pr public.world_profilo;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if p_to is null or p_to = me or not exists (select 1 from public.profili_pubblici p where p.user_id = p_to) then
+    return json_build_object('ok', false, 'msg', 'Destinatario non valido'); end if;
+  -- la stessa chiave = lo stesso messaggio (tocchi ripetuti, rete che riprova)
+  if p_chiave is not null then
+    select * into d from public.world_dm where from_u = me and chiave = p_chiave;
+    if d.id is not null then return json_build_object('ok', true, 'id', d.id, 'at', d.created_at, 'doppio', true); end if;
+  end if;
+  if p_foto is not null and not public.w_m2_foto_ok(p_foto, me) then return json_build_object('ok', false, 'msg', 'Foto non valida'); end if;
+  if char_length(b) > 500 then return json_build_object('ok', false, 'msg', 'Al massimo 500 caratteri'); end if;
+  if char_length(b) < 1 and p_foto is null then return json_build_object('ok', false, 'msg', 'Scrivi qualcosa'); end if;
+  if public.w_bad(b) then return json_build_object('ok', false, 'msg', 'Non inviato: niente bestemmie, insulti pesanti o minacce.'); end if;
+  if exists (select 1 from public.world_blocks where user_id = p_to and blocked = me) then return json_build_object('ok', false, 'msg', 'Non puoi scrivere a questo giocatore'); end if;
+  select * into pr from public.world_profilo where user_id = p_to;
+  if pr.dm_da = 'contatti' and not public.w_m2_contatto(me, p_to) then
+    return json_build_object('ok', false, 'msg', 'Riceve messaggi solo dai suoi contatti (alleati, preferiti, gruppi)'); end if;
+  if exists (select 1 from public.world_dm where from_u = me and created_at > now() - make_interval(secs => (k->>'dm_ogni_s')::int)) then
+    return json_build_object('ok', false, 'piano', true, 'msg', 'Piano: un messaggio al secondo'); end if;
+  if (select count(*) from public.world_dm where from_u = me and created_at > now() - interval '1 day') >= (k->>'dm_giorno')::int then
+    return json_build_object('ok', false, 'msg', 'Hai raggiunto il limite di oggi'); end if;
+  insert into public.world_dm(from_u, to_u, body, foto, chiave) values (me, p_to, b, p_foto, p_chiave)
+    on conflict (from_u, chiave) where chiave is not null do nothing returning * into d;
+  if d.id is null then select * into d from public.world_dm where from_u = me and chiave = p_chiave; end if;
+  return json_build_object('ok', true, 'id', d.id, 'at', d.created_at);
+end $$;
+
+--
 -- Name: world_dm_list(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6505,6 +6712,36 @@ begin
 end $$;
 
 --
+-- Name: world_dm_list2(uuid, bigint, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_dm_list2(p_with uuid, p_dopo bigint, p_prima bigint) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); n int := (public.w_m2_cfg()->>'pagina')::int; L json; altri boolean; lf bigint;
+begin
+  if me is null or p_with is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  update public.world_dm set read = true, read_at = now() where to_u = me and from_u = p_with and not read;
+  with q as (
+    select d.* from public.world_dm d
+     where ((d.from_u = me and d.to_u = p_with) or (d.from_u = p_with and d.to_u = me))
+       and (p_dopo is null or d.id > p_dopo) and (p_prima is null or d.id < p_prima)
+       and not (d.from_u = p_with and exists (select 1 from public.world_blocks bl where bl.user_id = me and bl.blocked = p_with and bl.created_at < d.created_at))
+     order by d.id desc limit case when p_dopo is null then n else 200 end)
+  select coalesce(json_agg(json_build_object('id', q.id, 'mine', q.from_u = me, 'body', case when q.cancellato then '' else q.body end,
+           'foto', case when q.cancellato or public.w_m2_tolta(q.foto) then null else q.foto end, 'tolta', public.w_m2_tolta(q.foto),
+           'at', q.created_at, 'letto', q.read, 'cancellato', q.cancellato) order by q.id), '[]'::json) into L from q;
+  select exists (select 1 from public.world_dm d where ((d.from_u = me and d.to_u = p_with) or (d.from_u = p_with and d.to_u = me))
+           and d.id < coalesce((select min((x->>'id')::bigint) from json_array_elements(L) x), 0)) into altri;
+  select max(id) into lf from public.world_dm where from_u = me and to_u = p_with and read;
+  return json_build_object('ok', true, 'msgs', L, 'altri', p_dopo is null and altri, 'letto_fino', coalesce(lf, 0),
+    'lui', json_build_object('user_id', p_with, 'nick', public.w_nick(p_with), 'foto', public.w_m2_foto_di(p_with, me),
+      'online', public.w_m2_online(p_with), 'bloccato', exists (select 1 from public.world_blocks where user_id = me and blocked = p_with),
+      'avatar', (select s.avatar from public.world_superstite s where s.user_id = p_with)));
+end $$;
+
+--
 -- Name: world_dm_send(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6512,18 +6749,8 @@ CREATE FUNCTION public.world_dm_send(p_to uuid, p_body text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare me uuid := auth.uid(); b text := btrim(coalesce(p_body,''));
-begin
-  if me is null then return json_build_object('ok',false,'msg','Accedi'); end if;
-  if p_to is null or p_to = me then return json_build_object('ok',false,'msg','Destinatario non valido'); end if;
-  if char_length(b) < 1 or char_length(b) > 500 then return json_build_object('ok',false,'msg','Da 1 a 500 caratteri'); end if;
-  if public.w_bad(b) then return json_build_object('ok',false,'msg','Non inviato: niente bestemmie, insulti pesanti o minacce.'); end if;
-  if exists (select 1 from public.world_blocks where user_id = p_to and blocked = me) then return json_build_object('ok',false,'msg','Non puoi scrivere a questo giocatore'); end if;
-  if exists (select 1 from public.world_dm where from_u = me and created_at > now() - interval '3 seconds') then return json_build_object('ok',false,'msg','Piano: un messaggio ogni 3 secondi'); end if;
-  if (select count(*) from public.world_dm where from_u = me and created_at > now() - interval '1 day') >= 300 then return json_build_object('ok',false,'msg','Hai raggiunto il limite di oggi'); end if;
-  insert into public.world_dm(from_u, to_u, body) values (me, p_to, b);
-  return json_build_object('ok',true);
-end $$;
+declare r json := public.world_dm_invia(p_to, p_body, null, null);
+begin return json_build_object('ok', (r->>'ok')::boolean, 'msg', r->>'msg'); end $$;
 
 --
 -- Name: world_dm_threads(); Type: FUNCTION; Schema: public; Owner: -
@@ -6538,6 +6765,25 @@ CREATE FUNCTION public.world_dm_threads() RETURNS TABLE(user_id uuid, nick text,
   select m.other, public.w_nick(m.other), (array_agg(m.body order by m.created_at desc))[1], max(m.created_at), count(*) filter (where m.un)
   from m group by m.other order by max(m.created_at) desc limit 50;
 $$;
+
+--
+-- Name: world_dm_threads2(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_dm_threads2() RETURNS json
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  with m as (select case when from_u = auth.uid() then to_u else from_u end as other, id, body, foto, cancellato, created_at, from_u = auth.uid() as mio,
+                    (to_u = auth.uid() and not read) as un
+             from public.world_dm where from_u = auth.uid() or to_u = auth.uid()),
+  t as (select other, max(id) as last_id, count(*) filter (where un) as unread from m group by other)
+  select coalesce(json_agg(json_build_object('user_id', t.other, 'nick', public.w_nick(t.other), 'foto', public.w_m2_foto_di(t.other, auth.uid()),
+           'avatar', (select s.avatar from public.world_superstite s where s.user_id = t.other), 'online', public.w_m2_online(t.other),
+           'last_body', case when l.cancellato then '🗑️ Messaggio eliminato' when l.body = '' and l.foto is not null then '📷 Foto' else l.body end,
+           'last_at', l.created_at, 'mio', l.mio, 'unread', t.unread) order by l.created_at desc), '[]'::json)
+  from (select * from t order by last_id desc limit 60) t join m l on l.id = t.last_id
+  where not exists (select 1 from public.world_blocks bl where bl.user_id = auth.uid() and bl.blocked = t.other); $$;
 
 --
 -- Name: world_earn(text); Type: FUNCTION; Schema: public; Owner: -
@@ -6896,6 +7142,7 @@ CREATE FUNCTION public.world_feed_list(p_scope text) RETURNS TABLE(id bigint, ki
     (select case when p.visibile then p.comune end from public.profili_pubblici p where p.user_id = f.actor), f.info, f.created_at
   from public.world_feed f
   where f.created_at > now() - interval '7 days'
+    and (f.kind not in ('dm','all_msg','gruppo_msg','gruppo_add') or f.target = auth.uid())
     and (p_scope = 'mondo'
       or (p_scope = 'zona' and exists (select 1 from me where f.lat between me.lat - 0.3 and me.lat + 0.3 and f.lon between me.lon - 0.4 and me.lon + 0.4))
       or (p_scope = 'alleati' and (f.actor = auth.uid() or f.target = auth.uid() or public.w_are_allies(auth.uid(), f.actor)))
@@ -6949,6 +7196,29 @@ begin
           and not exists (select 1 from public.world_homes h2 where h2.building_id = b.building_id and h2.status = 'home')
       limit 300) c) x);
 end $$;
+
+--
+-- Name: world_foto_segnala(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_foto_segnala(p_path text, p_motivo text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare me uuid := auth.uid(); n int;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if p_path is null or p_path !~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|webp)$' then return json_build_object('ok', false, 'msg', 'Foto non valida'); end if;
+  if split_part(p_path, '/', 1) = me::text then return json_build_object('ok', false, 'msg', 'È una tua foto'); end if;
+  -- si segnala solo una foto che si può vedere (profilo visibile o foto della propria chat)
+  if not (public.w_m2_foto_vedo(p_path) or exists (select 1 from public.world_profilo pr where pr.foto = p_path)) then
+    return json_build_object('ok', false, 'msg', 'Foto non trovata'); end if;
+  insert into public.world_foto_segnala(path, da, motivo) values (p_path, me, left(p_motivo, 200)) on conflict do nothing;
+  select count(*) into n from public.world_foto_segnala where path = p_path;
+  if n >= (public.w_m2_cfg()->>'segnalazioni_nascondi')::int then
+    insert into public.world_foto_tolte(path, auto) values (p_path, true) on conflict do nothing; end if;
+  return json_build_object('ok', true, 'msg', '🚩 Grazie: la foto è stata segnalata');
+end $_$;
 
 --
 -- Name: world_gemme_converti(text, integer, text); Type: FUNCTION; Schema: public; Owner: -
@@ -7113,6 +7383,180 @@ begin
     insert into public.world_gifts(from_u, to_u, kind, amount) values (me, p_to, p_kind, p_amount);
   end if;
   return json_build_object('ok',true,'msg', case when p_loan then 'Prestito fatto: torna da solo fra 3 giorni' else 'Regalo inviato' end);
+end $$;
+
+--
+-- Name: world_gruppi_miei(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_gruppi_miei() RETURNS json
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(json_agg(json_build_object('id', g.id, 'nome', g.nome,
+           'membri', (select count(*) from public.world_gruppi_membri x where x.gruppo_id = g.id),
+           'unread', (select count(*) from public.world_gruppi_msg u where u.gruppo_id = g.id and u.id > m.letto_fino and u.from_u <> auth.uid()),
+           'last_body', (select case when l.cancellato then '🗑️ Messaggio eliminato' else public.w_nick(l.from_u) || ': ' || case when l.body = '' and l.foto is not null then '📷 Foto' else l.body end end
+                         from public.world_gruppi_msg l where l.gruppo_id = g.id order by l.id desc limit 1),
+           'last_at', coalesce((select max(l.created_at) from public.world_gruppi_msg l where l.gruppo_id = g.id), g.creato_at))
+         order by coalesce((select max(l.created_at) from public.world_gruppi_msg l where l.gruppo_id = g.id), g.creato_at) desc), '[]'::json)
+  from public.world_gruppi_membri m join public.world_gruppi g on g.id = m.gruppo_id where m.user_id = auth.uid(); $$;
+
+--
+-- Name: world_gruppo_aggiungi(bigint, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_gruppo_aggiungi(p_id bigint, p_uid uuid) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); nm text;
+begin
+  if not public.w_m2_membro(p_id, me) then return json_build_object('ok', false, 'msg', 'Non sei nel gruppo'); end if;
+  if (select count(*) from public.world_gruppi_membri where gruppo_id = p_id) >= (public.w_m2_cfg()->>'gruppo_max')::int then return json_build_object('ok', false, 'msg', 'Il gruppo è pieno (20)'); end if;
+  if not public.w_m2_contatto(me, p_uid) or exists (select 1 from public.world_blocks where user_id = p_uid and blocked = me) then
+    return json_build_object('ok', false, 'msg', 'Puoi aggiungere solo i tuoi contatti'); end if;
+  insert into public.world_gruppi_membri(gruppo_id, user_id) values (p_id, p_uid) on conflict do nothing;
+  if not found then return json_build_object('ok', false, 'msg', 'È già nel gruppo'); end if;
+  select nome into nm from public.world_gruppi where id = p_id;
+  perform public.w_feed_add('gruppo_add', me, p_uid, null, null, p_id || '|' || nm);
+  return json_build_object('ok', true, 'msg', format('➕ @%s aggiunto', public.w_nick(p_uid)));
+end $$;
+
+--
+-- Name: world_gruppo_cancella(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_gruppo_cancella(p_mid bigint) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare x public.world_gruppi_msg;
+begin
+  select * into x from public.world_gruppi_msg where id = p_mid and from_u = auth.uid() for update;
+  if x.id is null then return json_build_object('ok', false, 'msg', 'Messaggio non trovato'); end if;
+  if x.created_at < now() - make_interval(mins => (public.w_m2_cfg()->>'cancella_min')::int) then return json_build_object('ok', false, 'msg', 'Si può eliminare solo entro un’ora'); end if;
+  update public.world_gruppi_msg set cancellato = true, body = '', foto = null where id = p_mid;
+  return json_build_object('ok', true, 'msg', '🗑️ Messaggio eliminato per tutti');
+end $$;
+
+--
+-- Name: world_gruppo_crea(text, uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_gruppo_crea(p_nome text, p_membri uuid[]) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); k jsonb := public.w_m2_cfg(); nm text := btrim(coalesce(p_nome, '')); gid bigint; u uuid; n int := 0;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if char_length(nm) < 1 or char_length(nm) > 40 then return json_build_object('ok', false, 'msg', 'Dai un nome al gruppo (max 40 lettere)'); end if;
+  if public.w_bad(nm) then return json_build_object('ok', false, 'msg', 'Nome non adatto'); end if;
+  if (select count(*) from public.world_gruppi_membri where user_id = me) >= (k->>'gruppi_max')::int then
+    return json_build_object('ok', false, 'msg', 'Sei già in 10 gruppi: esci da uno per crearne un altro'); end if;
+  if coalesce(array_length(p_membri, 1), 0) < 1 then return json_build_object('ok', false, 'msg', 'Scegli almeno un contatto'); end if;
+  if array_length(p_membri, 1) > (k->>'gruppo_max')::int - 1 then return json_build_object('ok', false, 'msg', 'Al massimo 20 persone'); end if;
+  insert into public.world_gruppi(nome, creato_da) values (nm, me) returning id into gid;
+  insert into public.world_gruppi_membri(gruppo_id, user_id) values (gid, me);
+  foreach u in array p_membri loop
+    -- solo contatti veri, e mai chi ti ha bloccato
+    if u is not null and u <> me and public.w_m2_contatto(me, u) and not exists (select 1 from public.world_blocks where user_id = u and blocked = me) then
+      insert into public.world_gruppi_membri(gruppo_id, user_id) values (gid, u) on conflict do nothing;
+      if found then n := n + 1; perform public.w_feed_add('gruppo_add', me, u, null, null, gid || '|' || nm); end if;
+    end if;
+  end loop;
+  if n = 0 then delete from public.world_gruppi where id = gid; return json_build_object('ok', false, 'msg', 'Puoi aggiungere solo i tuoi contatti (alleati, preferiti, chi ti ha scritto)'); end if;
+  return json_build_object('ok', true, 'id', gid, 'membri', n + 1, 'msg', format('👥 Gruppo «%s» creato', nm));
+end $$;
+
+--
+-- Name: world_gruppo_esci(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_gruppo_esci(p_id bigint) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid();
+begin
+  delete from public.world_gruppi_membri where gruppo_id = p_id and user_id = me;
+  if not found then return json_build_object('ok', false, 'msg', 'Non sei nel gruppo'); end if;
+  if not exists (select 1 from public.world_gruppi_membri where gruppo_id = p_id) then delete from public.world_gruppi where id = p_id; end if;
+  return json_build_object('ok', true, 'msg', '👋 Sei uscito dal gruppo');
+end $$;
+
+--
+-- Name: world_gruppo_msgs(bigint, bigint, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_gruppo_msgs(p_id bigint, p_dopo bigint, p_prima bigint) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); n int := (public.w_m2_cfg()->>'pagina')::int; L json; altri boolean; mx bigint;
+begin
+  if not public.w_m2_membro(p_id, me) then return json_build_object('ok', false, 'msg', 'Non sei nel gruppo'); end if;
+  with q as (select g.* from public.world_gruppi_msg g where g.gruppo_id = p_id and (p_dopo is null or g.id > p_dopo) and (p_prima is null or g.id < p_prima)
+               and not exists (select 1 from public.world_blocks bl where bl.user_id = me and bl.blocked = g.from_u)
+             order by g.id desc limit case when p_dopo is null then n else 200 end)
+  select coalesce(json_agg(json_build_object('id', q.id, 'mine', q.from_u = me, 'from', q.from_u, 'nick', public.w_nick(q.from_u),
+           'body', case when q.cancellato then '' else q.body end, 'foto', case when q.cancellato or public.w_m2_tolta(q.foto) then null else q.foto end,
+           'tolta', public.w_m2_tolta(q.foto), 'at', q.created_at, 'cancellato', q.cancellato) order by q.id), '[]'::json) into L from q;
+  select exists (select 1 from public.world_gruppi_msg g where g.gruppo_id = p_id and g.id < coalesce((select min((x->>'id')::bigint) from json_array_elements(L) x), 0)) into altri;
+  select max(id) into mx from public.world_gruppi_msg where gruppo_id = p_id;
+  update public.world_gruppi_membri set letto_fino = greatest(letto_fino, coalesce(mx, 0)) where gruppo_id = p_id and user_id = me;
+  return json_build_object('ok', true, 'msgs', L, 'altri', p_dopo is null and altri,
+    'gruppo', (select json_build_object('id', g.id, 'nome', g.nome, 'creato_da', g.creato_da, 'membri', (select json_agg(json_build_object('user_id', m.user_id,
+       'nick', public.w_nick(m.user_id), 'online', public.w_m2_online(m.user_id), 'foto', public.w_m2_foto_di(m.user_id, me)) order by m.dal)
+       from public.world_gruppi_membri m where m.gruppo_id = g.id)) from public.world_gruppi g where g.id = p_id));
+end $$;
+
+--
+-- Name: world_gruppo_rinomina(bigint, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_gruppo_rinomina(p_id bigint, p_nome text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare nm text := btrim(coalesce(p_nome, ''));
+begin
+  if not public.w_m2_membro(p_id, auth.uid()) then return json_build_object('ok', false, 'msg', 'Non sei nel gruppo'); end if;
+  if char_length(nm) < 1 or char_length(nm) > 40 or public.w_bad(nm) then return json_build_object('ok', false, 'msg', 'Nome non valido'); end if;
+  update public.world_gruppi set nome = nm where id = p_id;
+  return json_build_object('ok', true, 'msg', '✏️ Nome cambiato');
+end $$;
+
+--
+-- Name: world_gruppo_scrivi(bigint, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_gruppo_scrivi(p_id bigint, p_body text, p_foto text, p_chiave text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); b text := btrim(coalesce(p_body, '')); k jsonb := public.w_m2_cfg(); x public.world_gruppi_msg;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if not public.w_m2_membro(p_id, me) then return json_build_object('ok', false, 'msg', 'Non sei nel gruppo'); end if;
+  if p_chiave is not null then
+    select * into x from public.world_gruppi_msg where from_u = me and chiave = p_chiave;
+    if x.id is not null then return json_build_object('ok', true, 'id', x.id, 'at', x.created_at, 'doppio', true); end if;
+  end if;
+  if p_foto is not null and not public.w_m2_foto_ok(p_foto, me) then return json_build_object('ok', false, 'msg', 'Foto non valida'); end if;
+  if char_length(b) > 500 then return json_build_object('ok', false, 'msg', 'Al massimo 500 caratteri'); end if;
+  if char_length(b) < 1 and p_foto is null then return json_build_object('ok', false, 'msg', 'Scrivi qualcosa'); end if;
+  if public.w_bad(b) then return json_build_object('ok', false, 'msg', 'Non inviato: niente bestemmie, insulti pesanti o minacce.'); end if;
+  if exists (select 1 from public.world_gruppi_msg where from_u = me and created_at > now() - make_interval(secs => (k->>'dm_ogni_s')::int)) then
+    return json_build_object('ok', false, 'piano', true, 'msg', 'Piano: un messaggio al secondo'); end if;
+  if (select count(*) from public.world_gruppi_msg where from_u = me and created_at > now() - interval '1 day') >= (k->>'dm_giorno')::int then
+    return json_build_object('ok', false, 'msg', 'Hai raggiunto il limite di oggi'); end if;
+  insert into public.world_gruppi_msg(gruppo_id, from_u, body, foto, chiave) values (p_id, me, b, p_foto, p_chiave)
+    on conflict (from_u, chiave) where chiave is not null do nothing returning * into x;
+  if x.id is null then select * into x from public.world_gruppi_msg where from_u = me and chiave = p_chiave; end if;
+  update public.world_gruppi_membri set letto_fino = greatest(letto_fino, x.id) where gruppo_id = p_id and user_id = me;
+  return json_build_object('ok', true, 'id', x.id, 'at', x.created_at);
 end $$;
 
 --
@@ -7374,6 +7818,14 @@ CREATE FUNCTION public.world_loans() RETURNS TABLE(dir text, nick text, amount i
   union all
   select 'ricevuto', public.w_nick(from_u), amount, left_due, due_at from public.world_gifts where to_u = auth.uid() and loan and left_due > 0;
 $$;
+
+--
+-- Name: world_m2_cfg(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_m2_cfg() RETURNS json
+    LANGUAGE sql STABLE
+    AS $$ select public.w_m2_cfg()::json; $$;
 
 --
 -- Name: world_mezzi_info(numeric); Type: FUNCTION; Schema: public; Owner: -
@@ -8005,6 +8457,49 @@ begin
 end $$;
 
 --
+-- Name: world_profilo_get(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_profilo_get(p_uid uuid) RETURNS json
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select json_build_object('ok', auth.uid() is not null, 'user_id', p_uid, 'nick', public.w_nick(p_uid),
+    'bio', pr.bio, 'foto', public.w_m2_foto_di(p_uid, auth.uid()), 'online', public.w_m2_online(p_uid),
+    'avatar', (select s.avatar from public.world_superstite s where s.user_id = p_uid),
+    'contatto', public.w_m2_contatto(auth.uid(), p_uid),
+    'puo_scrivere', coalesce(pr.dm_da, 'tutti') = 'tutti' or public.w_m2_contatto(auth.uid(), p_uid),
+    'bloccato', exists (select 1 from public.world_blocks where user_id = auth.uid() and blocked = p_uid),
+    'mio', case when p_uid = auth.uid() then json_build_object('foto', pr.foto, 'foto_vis', coalesce(pr.foto_vis, 'tutti'), 'dm_da', coalesce(pr.dm_da, 'tutti'),
+       'foto_tolta', public.w_m2_tolta(pr.foto)) end)
+  from (select 1) x left join public.world_profilo pr on pr.user_id = p_uid; $$;
+
+--
+-- Name: world_profilo_set(text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_profilo_set(p_bio text, p_foto text, p_foto_vis text, p_dm_da text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); b text := btrim(coalesce(p_bio, ''));
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if p_bio is not null and char_length(b) > (public.w_m2_cfg()->>'bio_max')::int then return json_build_object('ok', false, 'msg', 'Al massimo 160 caratteri'); end if;
+  if p_bio is not null and public.w_bad(b) then return json_build_object('ok', false, 'msg', 'Niente bestemmie, insulti pesanti o minacce'); end if;
+  if p_foto is not null and p_foto <> '' and not public.w_m2_foto_ok(p_foto, me) then return json_build_object('ok', false, 'msg', 'Foto non valida'); end if;
+  if p_foto_vis is not null and p_foto_vis not in ('tutti','contatti') then return json_build_object('ok', false, 'msg', 'Scelta non valida'); end if;
+  if p_dm_da is not null and p_dm_da not in ('tutti','contatti') then return json_build_object('ok', false, 'msg', 'Scelta non valida'); end if;
+  insert into public.world_profilo(user_id) values (me) on conflict do nothing;
+  update public.world_profilo set
+    bio = case when p_bio is null then bio else nullif(b, '') end,
+    foto = case when p_foto is null then foto when p_foto = '' then null else p_foto end,
+    foto_vis = coalesce(p_foto_vis, foto_vis), dm_da = coalesce(p_dm_da, dm_da), updated_at = now()
+   where user_id = me;
+  return json_build_object('ok', true, 'msg', '👤 Profilo salvato');
+end $$;
+
+--
 -- Name: world_quote(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8476,6 +8971,33 @@ CREATE FUNCTION public.world_rivals() RETURNS TABLE(user_id uuid, nick text, wle
   where h.user_id <> coalesce(auth.uid(),'00000000-0000-0000-0000-000000000000'::uuid) and public.w_lvl_of(h.user_id) >= ml.l - 3 and not public.w_are_allies(auth.uid(), h.user_id)
   order by abs(public.w_lvl_of(h.user_id) - ml.l), h.changed_at desc limit 30;
 $$;
+
+--
+-- Name: world_rubrica(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_rubrica() RETURNS json
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  with me as (select auth.uid() as u),
+  c as (
+    select a as uid, 'alleato' as rel from me, public.w_allies_of(me.u) a
+    union all select f.fav, 'preferito' from public.world_favs f, me where f.user_id = me.u
+    union all select distinct case when d.from_u = me.u then d.to_u else d.from_u end, 'chat' from public.world_dm d, me where d.from_u = me.u or d.to_u = me.u
+    union all select distinct y.user_id, 'gruppo' from public.world_gruppi_membri x join public.world_gruppi_membri y on y.gruppo_id = x.gruppo_id, me
+      where x.user_id = me.u and y.user_id <> me.u
+    union all select distinct mb.user_id, 'alleanza' from public.world_alleanze_membri ma join public.world_alleanze_membri mb on mb.alleanza_id = ma.alleanza_id, me
+      where ma.user_id = me.u and mb.user_id <> me.u),
+  g as (select uid, array_agg(distinct rel) as rel from c, me where uid is not null and uid <> me.u
+          and not exists (select 1 from public.world_blocks bl where bl.user_id = me.u and bl.blocked = c.uid) group by uid)
+  select coalesce(json_agg(json_build_object('user_id', g.uid, 'nick', public.w_nick(g.uid), 'rel', g.rel,
+           'foto', public.w_m2_foto_di(g.uid, (select u from me)), 'avatar', (select s.avatar from public.world_superstite s where s.user_id = g.uid),
+           'online', public.w_m2_online(g.uid), 'comune', (select case when p.visibile then p.comune end from public.profili_pubblici p where p.user_id = g.uid),
+           'bio', (select pr.bio from public.world_profilo pr where pr.user_id = g.uid),
+           'unread', (select count(*) from public.world_dm d where d.from_u = g.uid and d.to_u = (select u from me) and not d.read))
+         order by public.w_m2_online(g.uid) desc, lower(public.w_nick(g.uid))), '[]'::json)
+  from (select * from g limit 300) g; $$;
 
 --
 -- Name: world_saccheggia(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -10740,7 +11262,11 @@ CREATE TABLE public.world_dm (
     body text NOT NULL,
     read boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT world_dm_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 500)))
+    foto text,
+    chiave text,
+    cancellato boolean DEFAULT false NOT NULL,
+    read_at timestamp with time zone,
+    CONSTRAINT world_dm_body_check CHECK (((char_length(body) <= 500) AND ((char_length(body) >= 1) OR (foto IS NOT NULL) OR cancellato)))
 );
 
 --
@@ -10925,6 +11451,28 @@ CREATE SEQUENCE public.world_feed_id_seq
 ALTER SEQUENCE public.world_feed_id_seq OWNED BY public.world_feed.id;
 
 --
+-- Name: world_foto_segnala; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_foto_segnala (
+    path text NOT NULL,
+    da uuid NOT NULL,
+    motivo text,
+    at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: world_foto_tolte; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_foto_tolte (
+    path text NOT NULL,
+    da uuid,
+    auto boolean DEFAULT false NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: world_gemme_legacy; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11035,6 +11583,79 @@ CREATE SEQUENCE public.world_gifts_id_seq
 --
 
 ALTER SEQUENCE public.world_gifts_id_seq OWNED BY public.world_gifts.id;
+
+--
+-- Name: world_gruppi; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_gruppi (
+    id bigint NOT NULL,
+    nome text NOT NULL,
+    creato_da uuid NOT NULL,
+    creato_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT world_gruppi_nome_check CHECK (((char_length(nome) >= 1) AND (char_length(nome) <= 40)))
+);
+
+--
+-- Name: world_gruppi_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.world_gruppi_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: world_gruppi_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.world_gruppi_id_seq OWNED BY public.world_gruppi.id;
+
+--
+-- Name: world_gruppi_membri; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_gruppi_membri (
+    gruppo_id bigint NOT NULL,
+    user_id uuid NOT NULL,
+    dal timestamp with time zone DEFAULT now() NOT NULL,
+    letto_fino bigint DEFAULT 0 NOT NULL
+);
+
+--
+-- Name: world_gruppi_msg; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_gruppi_msg (
+    id bigint NOT NULL,
+    gruppo_id bigint NOT NULL,
+    from_u uuid NOT NULL,
+    body text DEFAULT ''::text NOT NULL,
+    foto text,
+    chiave text,
+    cancellato boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT world_gruppi_msg_body_check CHECK ((char_length(body) <= 500))
+);
+
+--
+-- Name: world_gruppi_msg_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.world_gruppi_msg_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: world_gruppi_msg_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.world_gruppi_msg_id_seq OWNED BY public.world_gruppi_msg.id;
 
 --
 -- Name: world_help; Type: TABLE; Schema: public; Owner: -
@@ -11329,6 +11950,22 @@ CREATE SEQUENCE public.world_presidi_tenute_id_seq
 --
 
 ALTER SEQUENCE public.world_presidi_tenute_id_seq OWNED BY public.world_presidi_tenute.id;
+
+--
+-- Name: world_profilo; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_profilo (
+    user_id uuid NOT NULL,
+    bio text,
+    foto text,
+    foto_vis text DEFAULT 'tutti'::text NOT NULL,
+    dm_da text DEFAULT 'tutti'::text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT world_profilo_bio_check CHECK ((char_length(bio) <= 160)),
+    CONSTRAINT world_profilo_dm_da_check CHECK ((dm_da = ANY (ARRAY['tutti'::text, 'contatti'::text]))),
+    CONSTRAINT world_profilo_foto_vis_check CHECK ((foto_vis = ANY (ARRAY['tutti'::text, 'contatti'::text])))
+);
 
 --
 -- Name: world_raduni; Type: TABLE; Schema: public; Owner: -
@@ -11821,6 +12458,18 @@ ALTER TABLE ONLY public.world_gemme_ordini ALTER COLUMN id SET DEFAULT nextval('
 ALTER TABLE ONLY public.world_gifts ALTER COLUMN id SET DEFAULT nextval('public.world_gifts_id_seq'::regclass);
 
 --
+-- Name: world_gruppi id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_gruppi ALTER COLUMN id SET DEFAULT nextval('public.world_gruppi_id_seq'::regclass);
+
+--
+-- Name: world_gruppi_msg id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_gruppi_msg ALTER COLUMN id SET DEFAULT nextval('public.world_gruppi_msg_id_seq'::regclass);
+
+--
 -- Name: world_log id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -12308,6 +12957,20 @@ ALTER TABLE ONLY public.world_feed
     ADD CONSTRAINT world_feed_pkey PRIMARY KEY (id);
 
 --
+-- Name: world_foto_segnala world_foto_segnala_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_foto_segnala
+    ADD CONSTRAINT world_foto_segnala_pkey PRIMARY KEY (path, da);
+
+--
+-- Name: world_foto_tolte world_foto_tolte_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_foto_tolte
+    ADD CONSTRAINT world_foto_tolte_pkey PRIMARY KEY (path);
+
+--
 -- Name: world_gemme_legacy world_gemme_legacy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12348,6 +13011,27 @@ ALTER TABLE ONLY public.world_gemme_ordini
 
 ALTER TABLE ONLY public.world_gifts
     ADD CONSTRAINT world_gifts_pkey PRIMARY KEY (id);
+
+--
+-- Name: world_gruppi_membri world_gruppi_membri_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_gruppi_membri
+    ADD CONSTRAINT world_gruppi_membri_pkey PRIMARY KEY (gruppo_id, user_id);
+
+--
+-- Name: world_gruppi_msg world_gruppi_msg_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_gruppi_msg
+    ADD CONSTRAINT world_gruppi_msg_pkey PRIMARY KEY (id);
+
+--
+-- Name: world_gruppi world_gruppi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_gruppi
+    ADD CONSTRAINT world_gruppi_pkey PRIMARY KEY (id);
 
 --
 -- Name: world_help_given world_help_given_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -12467,6 +13151,13 @@ ALTER TABLE ONLY public.world_presidi
 
 ALTER TABLE ONLY public.world_presidi_tenute
     ADD CONSTRAINT world_presidi_tenute_pkey PRIMARY KEY (id);
+
+--
+-- Name: world_profilo world_profilo_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_profilo
+    ADD CONSTRAINT world_profilo_pkey PRIMARY KEY (user_id);
 
 --
 -- Name: world_raduni_membri world_raduni_membri_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -12740,6 +13431,12 @@ CREATE INDEX world_complessi_pos ON public.world_complessi USING btree (lat, lon
 CREATE INDEX world_difar_user ON public.world_difar USING btree (user_id, start_at DESC);
 
 --
+-- Name: world_dm_chiave; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX world_dm_chiave ON public.world_dm USING btree (from_u, chiave) WHERE (chiave IS NOT NULL);
+
+--
 -- Name: world_dm_pair; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12798,6 +13495,24 @@ CREATE INDEX world_gifts_from ON public.world_gifts USING btree (from_u);
 --
 
 CREATE INDEX world_gifts_to ON public.world_gifts USING btree (to_u, claimed);
+
+--
+-- Name: world_gruppi_membri_u; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX world_gruppi_membri_u ON public.world_gruppi_membri USING btree (user_id);
+
+--
+-- Name: world_gruppi_msg_chiave; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX world_gruppi_msg_chiave ON public.world_gruppi_msg USING btree (from_u, chiave) WHERE (chiave IS NOT NULL);
+
+--
+-- Name: world_gruppi_msg_g; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX world_gruppi_msg_g ON public.world_gruppi_msg USING btree (gruppo_id, id DESC);
 
 --
 -- Name: world_h_b; Type: INDEX; Schema: public; Owner: -
@@ -13020,6 +13735,12 @@ CREATE TRIGGER world_eventi_salvato AFTER INSERT ON public.world_eventi_azioni F
 --
 
 CREATE TRIGGER world_feed_push AFTER INSERT ON public.world_feed FOR EACH ROW EXECUTE FUNCTION public.w_tr_feed_push();
+
+--
+-- Name: world_gruppi_msg world_gruppi_msg_avviso; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER world_gruppi_msg_avviso AFTER INSERT ON public.world_gruppi_msg FOR EACH ROW EXECUTE FUNCTION public.w_tr_gruppo_msg();
 
 --
 -- Name: world_homes world_homes_pos; Type: TRIGGER; Schema: public; Owner: -
@@ -13459,6 +14180,20 @@ ALTER TABLE ONLY public.world_gifts
 
 ALTER TABLE ONLY public.world_gifts
     ADD CONSTRAINT world_gifts_to_u_fkey FOREIGN KEY (to_u) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
+-- Name: world_gruppi_membri world_gruppi_membri_gruppo_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_gruppi_membri
+    ADD CONSTRAINT world_gruppi_membri_gruppo_id_fkey FOREIGN KEY (gruppo_id) REFERENCES public.world_gruppi(id) ON DELETE CASCADE;
+
+--
+-- Name: world_gruppi_msg world_gruppi_msg_gruppo_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_gruppi_msg
+    ADD CONSTRAINT world_gruppi_msg_gruppo_id_fkey FOREIGN KEY (gruppo_id) REFERENCES public.world_gruppi(id) ON DELETE CASCADE;
 
 --
 -- Name: world_help_given world_help_given_helper_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -14268,6 +15003,12 @@ ALTER TABLE public.world_difar ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.world_dm ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: world_dm world_dm_miei; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY world_dm_miei ON public.world_dm FOR SELECT TO authenticated USING (((from_u = auth.uid()) OR (to_u = auth.uid())));
+
+--
 -- Name: world_errori; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -14322,6 +15063,18 @@ ALTER TABLE public.world_favs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.world_feed ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: world_foto_segnala; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_foto_segnala ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_foto_tolte; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_foto_tolte ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: world_gemme_legacy; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -14344,6 +15097,30 @@ ALTER TABLE public.world_gemme_ordini ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.world_gifts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_gruppi; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_gruppi ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_gruppi_membri; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_gruppi_membri ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_gruppi_msg; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_gruppi_msg ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_gruppi_msg world_gruppi_msg_miei; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY world_gruppi_msg_miei ON public.world_gruppi_msg FOR SELECT TO authenticated USING (public.w_m2_sono_membro(gruppo_id));
 
 --
 -- Name: world_help; Type: ROW SECURITY; Schema: public; Owner: -
@@ -14452,6 +15229,12 @@ ALTER TABLE public.world_presidi_guardie ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.world_presidi_tenute ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_profilo; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_profilo ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: world_raduni; Type: ROW SECURITY; Schema: public; Owner: -
@@ -14593,6 +15376,20 @@ GRANT USAGE ON SCHEMA public TO service_role;
 
 REVOKE ALL ON FUNCTION public.admin_errori(p_giorni integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_errori(p_giorni integer) TO authenticated;
+
+--
+-- Name: FUNCTION admin_foto_segnalate(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_foto_segnalate() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_foto_segnalate() TO authenticated;
+
+--
+-- Name: FUNCTION admin_foto_togli(p_path text, p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_foto_togli(p_path text, p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_foto_togli(p_path text, p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION admin_link_sponsor(p_sponsor uuid, p_email text); Type: ACL; Schema: public; Owner: -
@@ -15119,6 +15916,69 @@ GRANT ALL ON FUNCTION public.w_lente_tick() TO service_role;
 REVOKE ALL ON FUNCTION public.w_liberata(p_user uuid, p_target text) FROM PUBLIC;
 
 --
+-- Name: FUNCTION w_m2_cfg(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_cfg() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_cfg() TO service_role;
+
+--
+-- Name: FUNCTION w_m2_contatto(a uuid, b uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_contatto(a uuid, b uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_contatto(a uuid, b uuid) TO service_role;
+
+--
+-- Name: FUNCTION w_m2_foto_di(p_user uuid, p_me uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_foto_di(p_user uuid, p_me uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_foto_di(p_user uuid, p_me uuid) TO service_role;
+
+--
+-- Name: FUNCTION w_m2_foto_ok(p_path text, p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_foto_ok(p_path text, p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_foto_ok(p_path text, p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION w_m2_foto_vedo(p_name text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_foto_vedo(p_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_foto_vedo(p_name text) TO authenticated;
+
+--
+-- Name: FUNCTION w_m2_membro(p_gid bigint, p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_membro(p_gid bigint, p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_membro(p_gid bigint, p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION w_m2_online(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_online(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_online(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION w_m2_sono_membro(p_gid bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_sono_membro(p_gid bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_sono_membro(p_gid bigint) TO authenticated;
+
+--
+-- Name: FUNCTION w_m2_tolta(p_path text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_m2_tolta(p_path text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_m2_tolta(p_path text) TO service_role;
+
+--
 -- Name: FUNCTION w_median_near(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -15388,6 +16248,13 @@ REVOKE ALL ON FUNCTION public.w_tr_casa_pos() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.w_tr_feed_push() FROM PUBLIC;
+
+--
+-- Name: FUNCTION w_tr_gruppo_msg(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_tr_gruppo_msg() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_tr_gruppo_msg() TO service_role;
 
 --
 -- Name: FUNCTION w_tr_invite_join(); Type: ACL; Schema: public; Owner: -
@@ -15990,10 +16857,31 @@ REVOKE ALL ON FUNCTION public.world_difesa_inizia(p_scudo boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.world_difesa_inizia(p_scudo boolean) TO authenticated;
 
 --
+-- Name: FUNCTION world_dm_cancella(p_id bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_dm_cancella(p_id bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_dm_cancella(p_id bigint) TO authenticated;
+
+--
+-- Name: FUNCTION world_dm_invia(p_to uuid, p_body text, p_foto text, p_chiave text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_dm_invia(p_to uuid, p_body text, p_foto text, p_chiave text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_dm_invia(p_to uuid, p_body text, p_foto text, p_chiave text) TO authenticated;
+
+--
 -- Name: FUNCTION world_dm_list(p_with uuid); Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON FUNCTION public.world_dm_list(p_with uuid) TO authenticated;
+
+--
+-- Name: FUNCTION world_dm_list2(p_with uuid, p_dopo bigint, p_prima bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_dm_list2(p_with uuid, p_dopo bigint, p_prima bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_dm_list2(p_with uuid, p_dopo bigint, p_prima bigint) TO authenticated;
 
 --
 -- Name: FUNCTION world_dm_send(p_to uuid, p_body text); Type: ACL; Schema: public; Owner: -
@@ -16006,6 +16894,13 @@ GRANT ALL ON FUNCTION public.world_dm_send(p_to uuid, p_body text) TO authentica
 --
 
 GRANT ALL ON FUNCTION public.world_dm_threads() TO authenticated;
+
+--
+-- Name: FUNCTION world_dm_threads2(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_dm_threads2() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_dm_threads2() TO authenticated;
 
 --
 -- Name: FUNCTION world_earn(p_reason text); Type: ACL; Schema: public; Owner: -
@@ -16120,6 +17015,13 @@ GRANT ALL ON FUNCTION public.world_find(p_q text) TO authenticated;
 GRANT ALL ON FUNCTION public.world_fortezze(p_minlat double precision, p_minlon double precision, p_maxlat double precision, p_maxlon double precision) TO authenticated;
 
 --
+-- Name: FUNCTION world_foto_segnala(p_path text, p_motivo text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_foto_segnala(p_path text, p_motivo text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_foto_segnala(p_path text, p_motivo text) TO authenticated;
+
+--
 -- Name: FUNCTION world_gemme_converti(p_ris text, p_gemme integer, p_chiave text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16170,6 +17072,62 @@ GRANT ALL ON FUNCTION public.world_gioco_sequenza(p_id bigint) TO authenticated;
 --
 
 GRANT ALL ON FUNCTION public.world_give(p_to uuid, p_kind text, p_amount integer, p_loan boolean) TO authenticated;
+
+--
+-- Name: FUNCTION world_gruppi_miei(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_gruppi_miei() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_gruppi_miei() TO authenticated;
+
+--
+-- Name: FUNCTION world_gruppo_aggiungi(p_id bigint, p_uid uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_gruppo_aggiungi(p_id bigint, p_uid uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_gruppo_aggiungi(p_id bigint, p_uid uuid) TO authenticated;
+
+--
+-- Name: FUNCTION world_gruppo_cancella(p_mid bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_gruppo_cancella(p_mid bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_gruppo_cancella(p_mid bigint) TO authenticated;
+
+--
+-- Name: FUNCTION world_gruppo_crea(p_nome text, p_membri uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_gruppo_crea(p_nome text, p_membri uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_gruppo_crea(p_nome text, p_membri uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION world_gruppo_esci(p_id bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_gruppo_esci(p_id bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_gruppo_esci(p_id bigint) TO authenticated;
+
+--
+-- Name: FUNCTION world_gruppo_msgs(p_id bigint, p_dopo bigint, p_prima bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_gruppo_msgs(p_id bigint, p_dopo bigint, p_prima bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_gruppo_msgs(p_id bigint, p_dopo bigint, p_prima bigint) TO authenticated;
+
+--
+-- Name: FUNCTION world_gruppo_rinomina(p_id bigint, p_nome text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_gruppo_rinomina(p_id bigint, p_nome text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_gruppo_rinomina(p_id bigint, p_nome text) TO authenticated;
+
+--
+-- Name: FUNCTION world_gruppo_scrivi(p_id bigint, p_body text, p_foto text, p_chiave text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_gruppo_scrivi(p_id bigint, p_body text, p_foto text, p_chiave text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_gruppo_scrivi(p_id bigint, p_body text, p_foto text, p_chiave text) TO authenticated;
 
 --
 -- Name: FUNCTION world_guardiano(p_target text, p_diff text, p_lat double precision, p_lon double precision); Type: ACL; Schema: public; Owner: -
@@ -16246,6 +17204,13 @@ GRANT ALL ON FUNCTION public.world_inviter(p_code text) TO authenticated;
 --
 
 GRANT ALL ON FUNCTION public.world_loans() TO authenticated;
+
+--
+-- Name: FUNCTION world_m2_cfg(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_m2_cfg() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_m2_cfg() TO authenticated;
 
 --
 -- Name: FUNCTION world_mezzi_info(p_km numeric); Type: ACL; Schema: public; Owner: -
@@ -16408,6 +17373,20 @@ REVOKE ALL ON FUNCTION public.world_presidio_occupa(p_id text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.world_presidio_occupa(p_id text) TO authenticated;
 
 --
+-- Name: FUNCTION world_profilo_get(p_uid uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_profilo_get(p_uid uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_profilo_get(p_uid uuid) TO authenticated;
+
+--
+-- Name: FUNCTION world_profilo_set(p_bio text, p_foto text, p_foto_vis text, p_dm_da text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_profilo_set(p_bio text, p_foto text, p_foto_vis text, p_dm_da text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_profilo_set(p_bio text, p_foto text, p_foto_vis text, p_dm_da text) TO authenticated;
+
+--
 -- Name: FUNCTION world_quote(p_bid text, p_lat double precision, p_lon double precision); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16527,6 +17506,13 @@ GRANT ALL ON FUNCTION public.world_ripara(p_bid text) TO authenticated;
 --
 
 GRANT ALL ON FUNCTION public.world_rivals() TO authenticated;
+
+--
+-- Name: FUNCTION world_rubrica(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_rubrica() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_rubrica() TO authenticated;
 
 --
 -- Name: FUNCTION world_saccheggia(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -16844,6 +17830,18 @@ GRANT ALL ON FUNCTION public.world_zombipedia() TO authenticated;
 
 GRANT ALL ON FUNCTION public.zsh_stats() TO anon;
 GRANT ALL ON FUNCTION public.zsh_stats() TO authenticated;
+
+--
+-- Name: TABLE world_dm; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT ON TABLE public.world_dm TO authenticated;
+
+--
+-- Name: TABLE world_gruppi_msg; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT ON TABLE public.world_gruppi_msg TO authenticated;
 
 --
 -- PostgreSQL database dump complete

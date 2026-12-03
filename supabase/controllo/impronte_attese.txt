@@ -1,5 +1,7 @@
 FUNZIONI
 admin_errori(integer) dc055a4e9c
+admin_foto_segnalate() 045b01c3c9
+admin_foto_togli(text, boolean) 1824a00569
 admin_link_sponsor(uuid, text) 0ab6ecc149
 admin_sponsor_accounts(uuid) d16a2a25d3
 admin_sponsor_set(uuid, text, text) feb687dca0
@@ -135,6 +137,15 @@ w_level(integer) b510960b5d
 w_liberata(uuid, text) a0df663e72
 w_lontano_costo(double precision) b8a4bb05b4
 w_lvl_of(uuid) 584babf18f
+w_m2_cfg() 28d34004ff
+w_m2_contatto(uuid, uuid) 08ee5cffdc
+w_m2_foto_di(uuid, uuid) b093aec8f2
+w_m2_foto_ok(text, uuid) bd0fc04ed2
+w_m2_foto_vedo(text) da9ef1330c
+w_m2_membro(bigint, uuid) b77708c969
+w_m2_online(uuid) 569e5ddef1
+w_m2_sono_membro(bigint) 31a123fd26
+w_m2_tolta(text) ad367a91e8
 w_max(integer) 76812ad5cd
 w_median_near(uuid) 1ef0515265
 w_mezzo(uuid) 8e0e3b4af6
@@ -224,9 +235,10 @@ w_threats_of(uuid) a7e18af67a
 w_tr_att_fine() 493bcb8ebb
 w_tr_att_squadra() 3c3a75d2ed
 w_tr_casa_pos() 3ece59115a
-w_tr_dm() af3d1fb89f
+w_tr_dm() 793705c827
 w_tr_feed() e607f3ac80
 w_tr_feed_push() 17e63bafcd
+w_tr_gruppo_msg() 40431ba9a4
 w_tr_invite_join() bee6d00589
 w_tr_orda_feriti() b06e1304be
 w_tr_pos_casa() 59d49e4362
@@ -329,9 +341,13 @@ world_difendi(text, double precision, double precision) 243f32d609
 world_difesa_bomba(bigint) 625d7efc64
 world_difesa_fine(bigint, integer, boolean) d3b79a0a58
 world_difesa_inizia(boolean) d9fe26361a
+world_dm_cancella(bigint) cab1394975
+world_dm_invia(uuid, text, text, text) 2695642a38
 world_dm_list(uuid) 83e7aeaa85
-world_dm_send(uuid, text) 8750519757
+world_dm_list2(uuid, bigint, bigint) 334e9aa8e5
+world_dm_send(uuid, text) 78540f5ce0
 world_dm_threads() 3560c66838
+world_dm_threads2() d62fbc2201
 world_earn(text) 6f25c35070
 world_edificio_info(text, double precision, double precision) 4f6d4fba96
 world_energia_compra(integer) b7a744affe
@@ -346,9 +362,10 @@ world_evento_azione(bigint) a2986e4e80
 world_evento_qui(bigint, double precision, double precision, double precision) d539091d20
 world_fav_set(uuid, boolean) acc675b82b
 world_favs_list() 0a73e68a58
-world_feed_list(text) 8c091dbd22
+world_feed_list(text) c8b0445e8e
 world_find(text) ade7145174
 world_fortezze(double precision, double precision, double precision, double precision) cb66e3db73
+world_foto_segnala(text, text) 1284e4d1f8
 world_gemme_converti(text, integer, text) 4243c4ef8a
 world_gemme_info() cea0244a1d
 world_gemme_legacy_segna(integer) c6140d4374
@@ -357,6 +374,14 @@ world_gift_claim(bigint) 2023464b42
 world_gifts_in() 51ca60df01
 world_gioco_sequenza(bigint) babea32c8f
 world_give(uuid, text, integer, boolean) 3e93678e5a
+world_gruppi_miei() df64147185
+world_gruppo_aggiungi(bigint, uuid) 48b23ceb53
+world_gruppo_cancella(bigint) 1c5b7cb931
+world_gruppo_crea(text, uuid[]) 063a96f329
+world_gruppo_esci(bigint) b09ca57266
+world_gruppo_msgs(bigint, bigint, bigint) e92f99d47e
+world_gruppo_rinomina(bigint, text) f6255778f9
+world_gruppo_scrivi(bigint, text, text, text) 7ca738e771
 world_guardiano(text, text, double precision, double precision) 2a30ac029f
 world_help_list() 451ff8492c
 world_home_vis(text) d2691098a9
@@ -369,6 +394,7 @@ world_incontro_fuggi(bigint) a2b40d48bc
 world_integrita(text) 4d7008b122
 world_inviter(text) efefc86acc
 world_loans() ed625fbef7
+world_m2_cfg() 9ebf683805
 world_mezzi_info(numeric) 61464db361
 world_mezzo() 9dcb97fcb7
 world_mezzo_scegli(text) 215aa07794
@@ -393,6 +419,8 @@ world_presidi_seed(jsonb) 1c226fcbed
 world_presidio_guardia(text) 339c3076ed
 world_presidio_lascia(text) 2e26b385d7
 world_presidio_occupa(text) 0ab95336a4
+world_profilo_get(uuid) eee5f139a2
+world_profilo_set(text, text, text, text) 785c032d97
 world_quote(text, double precision, double precision) 03368c00e1
 world_raduno_annulla(bigint) 36ec8eee9b
 world_raduno_crea(bigint, uuid, text, integer) bb621f8df3
@@ -411,6 +439,7 @@ world_rinforzi_chiedi(bigint) a67f5235f1
 world_rinforzi_info(bigint) 24a46935f9
 world_ripara(text) b8cd44d9d0
 world_rivals() 9b44911f45
+world_rubrica() 6190468c19
 world_saccheggia(uuid) 15affd0c16
 world_scontri_miei() 37fabaa793
 world_scontro_fine(bigint, text, integer, integer) 33c713e7c8
@@ -508,7 +537,7 @@ world_condo_rifts 16de30cd
 world_curses 203cd63e
 world_defs edfd7ca0
 world_difar 67ea58b4
-world_dm 42f21988
+world_dm 6a93adba
 world_errori 9f15368e
 world_esplora de301b1b
 world_esplorazioni b2c13ecb
@@ -517,10 +546,15 @@ world_eventi_azioni c757a3af
 world_excluded 67a6a429
 world_favs 8f232d3a
 world_feed a78458ad
+world_foto_segnala f1b882e5
+world_foto_tolte ea8ff9c7
 world_gemme_legacy 6b6cb9c7
 world_gemme_mov a8749ee9
 world_gemme_ordini d5adaadd
 world_gifts 2ccdb3dc
+world_gruppi 8170ccf9
+world_gruppi_membri fd8ef588
+world_gruppi_msg 12a6c9fb
 world_help 84c102f5
 world_help_given b0775a2b
 world_homes 4e376177
@@ -538,6 +572,7 @@ world_pres_defs 8a272827
 world_presidi f2b03cfd
 world_presidi_guardie 7b35dd10
 world_presidi_tenute 171e1299
+world_profilo 425e7ff1
 world_raduni acf79e30
 world_raduni_membri 16be6d60
 world_scontri 772e1bf0
@@ -594,11 +629,13 @@ sponsors sponsor modifica i propri contatti
 subscriptions admin gestisce abbonamenti
 subscriptions sponsor vede il suo abbonamento
 world_buildings wb_sel
+world_dm world_dm_miei
 world_esplora world_esplora_mia
 world_excluded we_adm
 world_excluded we_sel
 world_gemme_mov gemme_mov_mie
 world_gifts wg_sel
+world_gruppi_msg world_gruppi_msg_miei
 world_homes wh_sel
 world_log wl_sel
 world_pista world_pista_mia

@@ -150,6 +150,11 @@ function feedMsg(f: any, who: string, id: string): { title: string; body: string
     case "all_si": return { title: "🛡️ Sei dentro!", body: `Benvenuto nell’alleanza «${f.info || ""}»`, url: "/?go=social&alz=1" };
     case "all_no": return { title: "❌ Domanda respinta", body: `La domanda per l’alleanza «${f.info || ""}» non è passata`, url: "/?go=social&alz=1" };
     case "all_msg": return { title: "💬 Chat dell’alleanza", body: `${who}: «${f.info || ""}»`, url: "/?go=social&alz=chat" };
+    // Messaggi 2.0 (migrazione 072): info = "<id del gruppo>|<testo>"
+    case "gruppo_msg": { const [g, ...r] = String(f.info || "").split("|"); const t = r.join("|"); const i = t.indexOf(": ");
+      return { title: `👥 ${i > 0 ? t.slice(0, i) : "Gruppo"}`, body: `${who}: «${i > 0 ? t.slice(i + 2) : t}»`, url: `/?go=social&grp=${g}` }; }
+    case "gruppo_add": { const [g, ...r] = String(f.info || "").split("|");
+      return { title: "👥 Sei in un gruppo nuovo", body: `${who} ti ha aggiunto a «${r.join("|")}»`, url: `/?go=social&grp=${g}` }; }
     case "assalto": return { title: "⚔️ Ti stanno assaltando!", body: `${who} ha mandato una squadra contro ${f.info === "pres" ? "il tuo presidio" : f.info === "home" ? "la tua casa (incustodita)" : "una tua casa"}: inchioda le assi e chiama gli alleati`, url: "/?go=orda&case=1" };
     case "conquista": return { title: "🏴 Hai perso un edificio", body: `${who} ha conquistato ${String(f.info || "").startsWith("presidio") ? "il tuo presidio" : "una tua casa: ti torna metà della spesa"}`, url: "/?go=orda&case=1" };
     case "saccheggio": return { title: "💰 Saccheggio!", body: `${who} ha saccheggiato le tue scorte. Passa da casa almeno una volta a settimana per renderla intoccabile`, url: "/?go=orda&case=1" };
@@ -220,7 +225,7 @@ async function feedFor(L: any[]): Promise<number> {
       const { data: p } = await sb.from("profili_pubblici").select("nick").eq("user_id", x.actor).maybeSingle();
       const m = feedMsg(x, p?.nick ? "@" + p.nick : "Un superstite", x.actor || "");
       // chi ha fatto l'azione: se la notifica non porta già in un posto preciso, apre la sua scheda (pl=)
-      if (x.actor && x.actor !== s.user_id && m.url && !/[?&](dm|pl|attacchi|casse|lente|evt|boss|sfida|reg|sup|req|alz|case)=/.test(m.url)) m.url += (m.url.includes("?") ? "&" : "?") + "pl=" + x.actor;
+      if (x.actor && x.actor !== s.user_id && m.url && !/[?&](dm|pl|attacchi|casse|lente|evt|boss|sfida|reg|sup|req|alz|case|grp)=/.test(m.url)) m.url += (m.url.includes("?") ? "&" : "?") + "pl=" + x.actor;
       const more = (simili ? ` (e altre ${simili} simili)` : "") + (i === show.length - 1 && resto ? ` (+${resto} novità)` : "");
       sent += await sendTo(s, { title: m.title, body: m.body + more, url: m.url, tag: "zsh-" + show[i].k + "-" + x.id });
     }

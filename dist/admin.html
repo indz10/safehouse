@@ -60,6 +60,7 @@ button.red{background:var(--red);color:#fff}button.ghost{background:#fff}button:
  <div class="row"><div><label>Telefono (facoltativo)</label><input id="c_tel"></div><div><label>Sito (facoltativo)</label><input id="c_web"></div></div>
  <div style="margin-top:12px"><button class="red" id="c_save">Aggiungi attività</button></div><div id="c_msg"></div>
  <div id="c_list" style="margin-top:10px"></div></div>
+<div class="box"><h2>📷 Foto segnalate (profili e chat)</h2><p style="margin:0 0 8px">Con 3 segnalazioni la foto sparisce da sola; qui decidi se toglierla per sempre o rimetterla. <button class="ghost" id="fotoR">🔄 Aggiorna</button></p><div id="fotos">Caricamento…</div></div>
 <div class="box"><h2>🐞 Errori dell’app (telefoni veri)</h2><p style="margin:0 0 8px"><select id="errG"><option value="1">Oggi</option><option value="7" selected>Ultimi 7 giorni</option><option value="30">Ultimi 30 giorni</option></select> <button class="ghost" id="errR">🔄 Aggiorna</button> <button class="ghost" id="errC">📋 Copia per Claude</button></p><div id="errori">Caricamento…</div></div>
 <div class="box"><h2>⚠️ Segnalazioni degli utenti (“ha chiuso”)</h2><div id="reports">Caricamento…</div></div>
 <div class="box"><h2>🚫 Attività nascoste dalla mappa</h2><div id="hidden">Caricamento…</div></div>
@@ -166,6 +167,22 @@ async function loadReports(){const B=$('#reports');if(!B)return;const{data,error
   B.querySelectorAll('[data-radd]').forEach(b=>b.onclick=()=>{const n=decodeURIComponent(b.dataset.radd);const m=(by[n][0].motivo||'').replace(/^MANCA:\s*/,'');const parts=m.split(' · ');$('#c_name').value=n;$('#c_addr').value=parts.slice(1).join(' · ');$('#c_name').scrollIntoView({behavior:'smooth',block:'center'});alert('Ho compilato nome e indirizzo nella sezione “Attività aggiunte”: scegli la categoria, premi Trova e poi Aggiungi. Poi ignora la segnalazione.');});
   B.querySelectorAll('[data-ri]').forEach(b=>b.onclick=async()=>{await SB.from('poi_reports').delete().eq('name',decodeURIComponent(b.dataset.ri));loadReports();});}
 const _loadList3=loadList;loadList=async function(){await _loadList3();loadReports();};
+/* 📷 foto segnalate (migrazione 072): anteprima, togli (anche dallo Storage) o rimetti */
+async function loadFoto(){const B=$('#fotos');if(!B)return;B.textContent='Caricamento…';
+  const{data,error}=await SB.rpc('admin_foto_segnalate');
+  if(error||!data||!data.ok){B.textContent='Non disponibile: '+(error?error.message:'esegui la migrazione 072');return;}
+  const L=data.foto||[];if(!L.length){B.innerHTML='<p>✅ Nessuna foto segnalata.</p>';return;}
+  const e=t=>String(t||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const url=async r=>{try{if(r.bucket==='zsh-profili')return SB.storage.from(r.bucket).getPublicUrl(r.path).data.publicUrl;const{data:d}=await SB.storage.from(r.bucket).createSignedUrl(r.path,600);return d&&d.signedUrl;}catch(x){return'';}};
+  const U=await Promise.all(L.map(url));
+  B.innerHTML=L.map((r,i)=>`<div style="display:flex;gap:10px;align-items:center;border:1px solid #ccc;border-radius:8px;padding:6px 8px;margin:6px 0">${U[i]?`<img src="${e(U[i])}" style="width:72px;height:72px;object-fit:cover;border-radius:8px">`:'<span style="width:72px">—</span>'}
+    <div style="flex:1"><b>${r.n} segnalazioni</b> · di @${e(r.di)} · ${r.bucket==='zsh-profili'?'foto profilo':'foto in chat'}<br><small style="color:#666">${e((r.motivi||[]).join(' · '))} · ultima ${new Date(r.ultima).toLocaleString('it-IT')}${r.tolta?' · <b>nascosta</b>':''}</small></div>
+    ${r.tolta?`<button class="ghost" data-fon="0" data-fp="${e(r.path)}">↩️ Rimetti</button>`:''}<button data-fon="1" data-fb="${e(r.bucket)}" data-fp="${e(r.path)}">🗑️ Togli</button></div>`).join('');}
+document.addEventListener('click',async ev=>{if(ev.target.id==='fotoR')loadFoto();const b=ev.target.closest&&ev.target.closest('[data-fon]');if(!b)return;
+  const on=b.dataset.fon==='1';const{error}=await SB.rpc('admin_foto_togli',{p_path:b.dataset.fp,p_on:on});if(error){alert('Errore: '+error.message);return;}
+  if(on&&b.dataset.fb){try{await SB.storage.from(b.dataset.fb).remove([b.dataset.fp]);}catch(x){}}loadFoto();});
+const _loadListFoto=loadList;loadList=async function(){await _loadListFoto();loadFoto();};
+
 /* 🐞 errori dei telefoni veri (migrazione 060): i più frequenti in cima; "Copia per Claude" copia tutto il testo da incollare in chat */
 let ERRL=[];
 async function loadErrori(){const B=$('#errori');if(!B)return;B.textContent='Caricamento…';
