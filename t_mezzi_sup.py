@@ -22,7 +22,7 @@ async def main():
         if os.environ.get('SHOT1'):await pg.screenshot(path=os.environ['SHOT1'])
         await pg.evaluate("()=>document.querySelector('#sheet.open [data-mzbuy=\"furgone\"]').click()");await pg.wait_for_timeout(1500)
         print('comprato:',await pg.evaluate("()=>[...document.querySelectorAll('#sheet.open .mzcard')].pop().textContent.includes('ce l’hai')"))
-        await pg.evaluate("()=>document.querySelector('#sheet.open [data-mzen=\"5\"]').click()");await pg.wait_for_timeout(1200)
+        await pg.evaluate("()=>[...document.querySelectorAll('#sheet.open [data-enn]')].pop().click()");await pg.wait_for_timeout(1200)
         print('energia:',await pg.evaluate("()=>(window.__ENC||{}).p_n"))
         await pg.evaluate("()=>document.querySelector('#sheet.open [data-mzcome]').click()");await pg.wait_for_timeout(1200)
         print('come si cresce:',await pg.evaluate("()=>!!document.querySelector('#sheet.open [data-spt=\"mezzi\"].on')||document.querySelector('#sheet.open .supbox').textContent.length>50"))

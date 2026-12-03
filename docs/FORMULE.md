@@ -167,7 +167,7 @@ Accrediti solo dal server (`w_pay`): premi del giorno con limiti (`world_earn`),
 | fuoristrada | 50 | 0 | 2 | 2,2 | 20 | 1.200 |
 | furgone | 45 | 0 | 2,5 | 3 | 20 | 1.800 |
 
-Tempo = 2 + ⌈km ÷ velocità × 60⌉ minuti (spedizioni: andata e ritorno + 5 di ricerca). Bottino della spedizione = bottino × capienza (`w_mz_cap`, salvata in `calc.cap` alla partenza). 🥫 10 = 🔋 1 (`world_energia_compra`, max 10 al giorno, fino al pieno).
+Tempo = 2 + ⌈km ÷ velocità × 60⌉ minuti (spedizioni: andata e ritorno + 5 di ricerca). Bottino della spedizione = bottino × capienza (`w_mz_cap`, salvata in `calc.cap` alla partenza). 🥫 10 = 🔋 1 (`world_energia_compra`, rapporto in `w_en_cfg().cibo_per_energia`; dalla migrazione 071 senza tetto giornaliero, fino al pieno `w_en_max`: si paga solo l'energia ottenuta; `world_energia_info` per l'app).
 
 ## 💎 Gemme (Fase 51, migrazione 042 — valori PROVVISORI in `w_gem_cfg`)
 | Cosa | Valore |
