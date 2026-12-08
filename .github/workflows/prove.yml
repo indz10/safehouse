@@ -86,3 +86,13 @@ jobs:
           grep -q "PROGRESSIONE OK" /tmp/s2a.txt || { echo "::error::prova_set02a.sql non passa"; exit 1; }
       - name: Prove SQL della SET-02a con richieste contemporanee
         run: bash docs/strumenti/prova_set02a_concorrenza.sh /tmp/zshdb
+      - name: Prove SQL della SET-02b (squadra, salute, cure, letti, case perse)
+        run: |
+          psql -h /tmp/zshdb -p 5499 -U postgres -d zsh -f docs/strumenti/prova_set02b.sql 2>&1 | tee /tmp/s2b.txt | grep -E "FALLITA|ERROR|SQUADRA" || true
+          grep -q "SQUADRA OK" /tmp/s2b.txt || { echo "::error::prova_set02b.sql non passa"; exit 1; }
+      - name: Prove SQL della SET-02b con richieste contemporanee
+        run: bash docs/strumenti/prova_set02b_concorrenza.sh /tmp/zshdb
+      - name: Passaggio dei compagni di prima e ritorno indietro (SET-02b)
+        run: |
+          bash docs/strumenti/prova_set02b_migrazione.sh /tmp/zshdb | tee /tmp/s2bm.txt
+          grep -q "MIGRAZIONE SQUADRA OK" /tmp/s2bm.txt || { echo "::error::prova_set02b_migrazione.sh non passa"; exit 1; }

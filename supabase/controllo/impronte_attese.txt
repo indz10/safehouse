@@ -65,13 +65,16 @@ w_casa_manca_tick() 395b46963e
 w_casa_singola(text, double precision, double precision) 97a9d42ed4
 w_casa_vicina_km(uuid, double precision, double precision) 7f2effcf89
 w_case_letti(uuid) 8d8eb1d0ad
+w_case_possedute(uuid) 4b69f08f32
 w_cella(double precision, double precision) 0c5f11f705
 w_cleanup() ce8e6152f0
 w_coinq(uuid, uuid) 3ac6bb79f4
 w_comb_bonus(uuid) 0ddde6306a
 w_combat(numeric, numeric, text) a389802577
-w_comp_forza(uuid) 19d90414e3
-w_compagno_nuovo(uuid) 37aa63166b
+w_comp_forza(uuid) 38add12f1c
+w_comp_perdi(bigint, text) 3db945ac0d
+w_comp_val(numeric, numeric) b03bfa55d9
+w_compagno_nuovo(uuid) 0e04a0d750
 w_condo_admin(text) af12b59522
 w_condo_bonus(uuid) 933c01eebe
 w_condo_edif(text, double precision, double precision) 0855f9c03e
@@ -97,6 +100,7 @@ w_en_max(jsonb) ac644e0bac
 w_en_ric(jsonb) ac3c3b69ef
 w_eq(jsonb, text) de48d8f850
 w_esito(numeric) 6ab928a75c
+w_esploratori_max(uuid) af9b3018be
 w_eventi_tick() 87a0592b4f
 w_evento_esegui(uuid, bigint, boolean) b032d46e11
 w_evento_nuovo(double precision, double precision) b3638ab96b
@@ -135,6 +139,7 @@ w_is_npc(text) 3be2525b23
 w_km(double precision, double precision, double precision, double precision) d1b3103a50
 w_league(integer) 049550122f
 w_lente_tick() 91d7ad7a70
+w_letto_libero(uuid) 36809dd2d9
 w_level(integer) b510960b5d
 w_liberata(uuid, text) a0df663e72
 w_lontano_costo(double precision) b8a4bb05b4
@@ -218,11 +223,12 @@ w_sped_costo(numeric) ece0057dfc
 w_sped_km(uuid, double precision, double precision) 09e2d3c995
 w_sped_tick() 7608d6b7b3
 w_squadra(bigint, uuid) c32a64d193
-w_squadra_cfg() 13ba20da38
-w_squadra_feriti(uuid, text, bigint) 8b6ec42b12
-w_squadra_pts(text) 50abd34379
-w_squadra_sistema(uuid) c6e3a2bb7d
-w_squadra_tick() 24086384c2
+w_squadra_cfg() 475b894821
+w_squadra_feriti(uuid, text, bigint, integer) 9dd577930b
+w_squadra_letti(uuid) 9fee0842c6
+w_squadra_pts(text) 5e97d797b1
+w_squadra_sistema(uuid) 8b7d184f37
+w_squadra_tick() 754599b167
 w_stesso(text, double precision, double precision, text, double precision, double precision) 88669e8053
 w_sup(uuid) 6e87cf96ab
 w_sup_cfg() f847f3e1f1
@@ -238,15 +244,17 @@ w_sup_richiesto(integer) 6ce7e5c82c
 w_sup_stats(uuid) 5f1bead73e
 w_target(text, double precision, double precision) d2b39d5099
 w_threats_of(uuid) a7e18af67a
-w_tr_att_fine() 493bcb8ebb
-w_tr_att_squadra() 3c3a75d2ed
+w_tr_att_feriti() 15dbc1b450
+w_tr_att_fine() 7655f844cd
+w_tr_att_squadra() 8b05c3d386
 w_tr_casa_pos() 3ece59115a
 w_tr_dm() 793705c827
 w_tr_feed() e607f3ac80
 w_tr_feed_push() 17e63bafcd
 w_tr_gruppo_msg() 40431ba9a4
 w_tr_invite_join() bee6d00589
-w_tr_orda_feriti() b06e1304be
+w_tr_letti_casa() 4451f30ed0
+w_tr_orda_feriti() ac2bcad3ea
 w_tr_pos_casa() 59d49e4362
 w_tr_salvato() 1e25e86520
 w_upower(uuid, text) 2974e0963a
@@ -468,9 +476,14 @@ world_shape_put(text, text, jsonb) 7175e28dda
 world_shout(uuid, integer) ab6a2241e6
 world_sped_parti(text, text, double precision, double precision) d57d828f82
 world_sped_raccogli(bigint) 2436643062
-world_squadra_info() 907eeda141
-world_squadra_porta(integer) a583b2707f
-world_squadra_sposta(bigint, text) 7d7f0e2f9f
+world_squadra_cura(bigint, integer) fa7b5fc0ee
+world_squadra_info() 0f6fa67231
+world_squadra_porta(integer) f149d90a0f
+world_squadra_recluta(bigint, text, text) ab6ffb8f05
+world_squadra_rifiuta(bigint) e540c476bd
+world_squadra_specializza(bigint, text) 15723f93a6
+world_squadra_sposta(bigint, text) 7a916b869b
+world_squadra_tieni(bigint[]) 328a01e1a9
 world_status_extra() b12cc9499a
 world_sup_abilita(text) 8e32b42478
 world_sup_crea(text, jsonb) 0e048b36af
@@ -535,7 +548,9 @@ world_cacce 713a63d8
 world_cantieri b900cfb4
 world_chat 36d8e2a6
 world_chat_reports bb8b38ef
-world_compagni 1a6848c7
+world_compagni d9107ca8
+world_compagni_bak_074 66dff269
+world_compagni_persi fd0fda45
 world_complessi cb784c85
 world_condo 7c5e55f9
 world_condo_gifts 17d3c1e4
@@ -581,6 +596,7 @@ world_presidi_tenute 171e1299
 world_profilo 425e7ff1
 world_raduni acf79e30
 world_raduni_membri 16be6d60
+world_reclute 3de16030
 world_scontri 772e1bf0
 world_sfide_fatte a47a40ce
 world_sfide_premi c2ace6eb
@@ -588,7 +604,7 @@ world_shapes 90c99d30
 world_shields 39ed43a6
 world_shouts 38a06241
 world_spedizioni b0030b49
-world_squadra 2456e88f
+world_squadra 5d7ac4df
 world_sup_lavori c59ff93d
 world_superstite e752a723
 world_terrain b6c5b216
