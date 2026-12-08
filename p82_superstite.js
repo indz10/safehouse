@@ -22,7 +22,7 @@ function supAbVal(k,l){if(k==='esploratore')return`bottino +${supTab('esp_bottin
   if(k==='cercatore')return`tesori ${supTab('cerc_pct',l)}%`;return`commissione ${supTab('merc_comm',l)}%`;}
 function supDur(s){s=+s||0;return s>=86400?Math.round(s/3600)+' ore':s>=3600?Math.round(s/3600*10)/10+' ore':s>=120?Math.round(s/60)+' min':s+' s';}
 const SUP_EQ=[['zaino','🎒','Zaino','porta 15 provviste in più (senza zaino: 25)'],['torcia','🔦','Torcia','di notte (dalle 20 alle 7) niente rischio in più, e +2% di tesoro'],
-  ['arma','🪓','Arma','−5% di rischio in spedizione'],['radio','📻','Radio','una spedizione in più nello stesso momento']];
+  ['arma','🪓','Arma','−5% di rischio in spedizione'],['radio','📻','Radio','−5% di durata delle spedizioni per livello']];
 const SUP_K={cibo:['🥫','Cibo','supermercati, alimentari, panifici, mercati'],legno:['🪵','Legno','ferramenta, fai da te, vivai, parchi'],carb:['⛽','Carburante','distributori'],
   farmaco:['💊','Medicine','farmacie e ospedali: 🔋 +2 e un po’ di 🥫'],misto:['📦','Un po’ di tutto','scuole, municipio, poste, biblioteche'],sponsor:['⭐','Sponsor','attività sponsor: bottino più ricco di tutto e ⭐ +5']};
 /* il superstite sei tu: l'aspetto e il titolo cambiano con il grado */
@@ -34,7 +34,7 @@ function supAdesso(){const d=SUP.d;if(!d)return null;const r=supReady();
   if(r)return{ic:'🎁',t:`È tornato dalla spedizione: raccogli quello che ha trovato`,b:'🎁 Raccogli',go:'sped'};
   if(!d.serie_oggi)return{ic:'📅',t:'Ritira il premio di oggi della serie (cresce ogni giorno di fila)',b:'📅 Ritira il premio',go:'serie'};
   if(d.punti)return{ic:'🧠',t:`Hai ${d.punti===1?'un punto':d.punti+' punti'} da usare: scegli in cosa migliorare`,b:'🧠 Scegli l’abilità',go:'abil'};
-  const via=supVia();if(via.length>=(d.max_sped||1))return{ic:'🎒',t:`È fuori in spedizione: torna fra ${supLeft(via[0].end_at)}. Intanto gioca col resto.`,b:'🎒 Guarda dov’è',go:'sped'};
+  const via=supVia();if(via.length&&supLibere()<=0)return{ic:'🎒',t:`È fuori in spedizione: torna fra ${supLeft(via[0].end_at)}. Intanto gioca col resto.`,b:'🎒 Guarda dov’è',go:'sped'};
   if(d.energia>=1)return{ic:'🔋',t:`Hai 🔋 ${d.energia}: mandalo in un posto vero vicino a casa a prendere provviste`,b:'🎒 Scegli dove mandarlo',go:'sped'};
   return{ic:'😴',t:`Si sta riposando: +🔋1 fra ${supLeft(Date.now()+d.prossima_s*1000)}`,b:'❓ Come si cresce',go:'come'};}
 function supStato(){const d=SUP.d;if(!d)return{l:'Tu',c:''};const r=supReady();if(r)return{l:'✅ Tornato',c:'ok'};const v=supVia();if(v.length)return{l:'🎒 '+supLeft(v[0].end_at).replace(' min','′'),c:'via'};
@@ -51,6 +51,8 @@ function supCalc(km){const ab=supAb,eq=supEq,notte=!!(SUP.d&&SUP.d.notte),P=supP
 function supLoot(kind,b){if(kind==='sponsor')return`🪵 ~${Math.floor(b*3/8)} 🥫 ~${Math.floor(b*3/8)} ⛽ ~${Math.floor(b/4)}`;return kind==='cibo'?`🥫 ~${b}`:kind==='legno'?`🪵 ~${b}`:kind==='carb'?`⛽ ~${Math.round(b*0.6)}`:kind==='farmaco'?`🔋 +2 · 🥫 ~${Math.floor(b/2)}`:`🪵 🥫 ⛽ ~${Math.floor(b/3)}`;}
 const supReady=()=>((SUP.d&&SUP.d.spedizioni)||[]).filter(x=>x.stato==='via'&&new Date(x.end_at)<=Date.now()).length;
 const supVia=()=>((SUP.d&&SUP.d.spedizioni)||[]).filter(x=>x.stato==='via');
+/* unità che possono partire adesso (SET-02c: superstite principale + Esploratori liberi; senza la 075: posti della Radio) */
+const supLibere=()=>{const d=SUP.d||{};if(Array.isArray(d.unita))return d.unita.filter(u=>u.tipo==='io'?u.libero:u.stato==='libero').length;return(d.max_sped||1)-supVia().length;};
 async function supLoad(force){if(!S.user||typeof SB==='undefined'||!SB)return SUP.d;if(!force&&SUP.d&&Date.now()-SUP.t<60000)return SUP.d;
   try{const{data,error}=await SB.rpc('world_sup_info');if(!error&&data&&data.ok!==false){const old=SUP.d;SUP.d=data;SUP.t=Date.now();
       if(data.inviti&&(data.inviti.nuovi||data.inviti.valutati))toast(`🎉 Amici entrati col tuo link: ⭐ +${50*data.inviti.nuovi+150*data.inviti.valutati}`);
@@ -126,12 +128,12 @@ function supPlaces(){let H=[];try{H=myHouses().filter(h=>h.lat!=null&&h.lon!=nul
 function supKm(p){const H=supPlaces();let m=null;H.forEach(h=>{const k=trM(h.lat,h.lon,p.lat,p.lon)/1000;if(m==null||k<m)m=k;});return m==null?null:Math.max(0.2,Math.round(m*100)/100);}
 async function supSped(box){const d=SUP.d;const H=supPlaces();const via=supVia();const done=(d.spedizioni||[]).filter(x=>x.stato==='raccolta');
   const run=via.map(x=>{const k=SUP_K[x.kind]||SUP_K.misto;const ok=new Date(x.end_at)<=Date.now();const tot=Math.max(1,new Date(x.end_at)-new Date(x.start_at));const pc=Math.min(100,Math.max(2,(Date.now()-new Date(x.start_at))/tot*100));
-    return`<div class="suprun ${ok?'ok':''}"><span>${k[0]}</span><div><b>${esc(x.nome||'Spedizione')}</b><small>${String(x.km).replace('.',',')} km · ${ok?'✅ È tornato!':'torna fra <span data-spleft="'+esc(x.end_at)+'">'+supLeft(x.end_at)+'</span>'} · rischio ${x.rischio}%</small>
+    return`<div class="suprun ${ok?'ok':''}"><span>${k[0]}</span><div><b>${esc(x.nome||'Spedizione')}</b><small>${x.chi?'🎒 '+esc(x.chi)+' · ':''}${String(x.km).replace('.',',')} km · ${ok?'✅ È tornato!':'torna fra <span data-spleft="'+esc(x.end_at)+'">'+supLeft(x.end_at)+'</span>'} · rischio ${x.rischio}%</small>
       <div class="vbar"><span style="width:${pc}%"></span></div></div>${ok?`<button class="btn small" data-sprac="${x.id}">🎁 Raccogli</button>`:''}</div>`;}).join('');
   const es=done.slice(0,3).map(x=>{const e=x.esito||{};const k=SUP_K[x.kind]||SUP_K.misto;const g=[e.legno?'🪵 +'+e.legno:'',e.cibo?'🥫 +'+e.cibo:'',e.carb?'⛽ +'+e.carb:'',e.energia?'🔋 +'+e.energia:'',e.mattoni?'💰 🧱 +'+e.mattoni:'',e.xp?'⭐ +'+e.xp:''].filter(Boolean).join(' ');
     return`<div class="supes"><span>${k[0]}</span><small><b>${esc(x.nome||'')}</b> ${e.ko?'🧟 scappato, metà bottino: ':''}${g||'niente'}</small></div>`;}).join('');
-  const maxs=d.max_sped||1;
-  box.innerHTML=`<div class="supsthead"><span>🔋 ${d.energia}/${d.energia_max}</span><span>📏 raggio ${String(d.raggio_km).replace('.',',')} km</span><span>👥 ${via.length}/${maxs} fuori</span>${d.notte?'<span>🌙 notte: +10% rischio'+(supEq('torcia')?' (🔦 no)':'')+'</span>':''}</div>
+  const maxs=d.max_sped||1,fuori=d.unita?d.unita.filter(u=>u.tipo==='io'?!u.libero:u.stato==='in_sped').length:via.length;
+  box.innerHTML=`<div class="supsthead"><span>🔋 ${d.energia}/${d.energia_max}</span><span>📏 raggio ${String(d.raggio_km).replace('.',',')} km</span><span>👥 ${fuori}/${maxs} fuori</span>${d.radio?`<span>📻 −${d.radio*(d.radio_pct||5)}% di durata</span>`:''}${d.notte?'<span>🌙 notte: +10% rischio'+(supEq('torcia')?' (🔦 no)':'')+'</span>':''}</div>
     ${run?`<h4 class="hh">In viaggio</h4>${run}`:''}${es?`<h4 class="hh">Tornati oggi</h4>${es}`:''}
     ${!H.length?'<p class="notice">Ti serve una casa nel mondo: le spedizioni partono dalle tue case.</p>':`
     <h4 class="hh">Dove lo mandi?</h4>
@@ -150,10 +152,10 @@ async function supSped(box){const d=SUP.d;const H=supPlaces();const via=supVia()
       .sort((a,b)=>(b.k==='sponsor'&&b.km<=d.raggio_km)-(a.k==='sponsor'&&a.km<=d.raggio_km)||a.km-b.km).slice(0,50);
     const recenti=(d.spedizioni||[]).filter(x=>Date.now()-new Date(x.start_at)<12*3600e3);
     pb.innerHTML=(stato?`<p class="muted supst">${stato}</p>`:'')+(L.length?L.map((p,i)=>{const c=supCalc(p.km);const b=p.k==='sponsor'?Math.round(c.bottino*4/3):c.bottino;const fuori=p.km>d.raggio_km;const gia=recenti.some(x=>Math.abs(x.lat-p.lat)<0.0003&&Math.abs(x.lon-p.lon)<0.0004);
-        const pieno=via.length>=maxs;const R0=(typeof RES!=='undefined'&&RES.d)||{};const poca=d.energia<c.energia;const scorte=R0.cibo!=null&&(R0.cibo<2+Math.ceil(p.km)||(R0.carb||0)<(p.km>3?Math.ceil(p.km/3):0));const k=SUP_K[p.k]||SUP_K.misto;
+        const pieno=supLibere()<=0;const R0=(typeof RES!=='undefined'&&RES.d)||{};const poca=d.energia<c.energia;const scorte=R0.cibo!=null&&(R0.cibo<2+Math.ceil(p.km)||(R0.carb||0)<(p.km>3?Math.ceil(p.km/3):0));const k=SUP_K[p.k]||SUP_K.misto;
         return`<div class="supp ${fuori?'off':''} ${p.k==='sponsor'?'sp':''}"><span class="supi">${k[0]}</span><div><b>${esc(p.name)}</b><small>${esc(p.cat)} · ${kmTxt(p.km)} · ⏱ ${c.min} min · ⚠️ ${c.rischio}%</small>
           <small class="supg">${supLoot(p.k,b)} · ⭐ +${c.xp+(p.k==='sponsor'?5:0)}</small><small class="supcost">Viaggio: 🥫 ${2+Math.ceil(p.km)}${p.km>3?' ⛽ '+Math.ceil(p.km/3):''} · di persona con la 📷 Lente è gratis</small></div>
-          <button class="btn small" data-spgo="${i}" ${fuori||gia||pieno||poca||scorte?'disabled':''}>${fuori?'Troppo lontano':gia?'Già visitato':pieno?'Squadra fuori':poca?`Serve ${c.energia} energia`:scorte?'Scorte insufficienti':(c.energia?`Parti (${c.energia} energia)`:`Parti ${c.mz&&MZ[c.mz]?MZ[c.mz][0]+' '+MZ[c.mz][1].toLowerCase():''}`)}</button></div>`;}).join('')
+          <button class="btn small" data-spgo="${i}" ${fuori||gia||pieno||poca||scorte?'disabled':''}>${fuori?'Troppo lontano':gia?'Già visitato':pieno?'Tutti fuori':poca?`Serve ${c.energia} energia`:scorte?'Scorte insufficienti':(c.energia?`Parti (${c.energia} energia)`:`Parti ${c.mz&&MZ[c.mz]?MZ[c.mz][0]+' '+MZ[c.mz][1].toLowerCase():''}`)}</button></div>`;}).join('')
       :(stato?'':`<p class="muted">Nessun posto di questo tipo entro ${String(d.raggio_km).replace('.',',')} km. Prova un altro filtro o un’altra casa.</p>`));
     pb.querySelectorAll('[data-spgo]').forEach(b=>b.onclick=async()=>{const p=L[+b.dataset.spgo];b.disabled=true;
       try{const{data,error}=await SB.rpc('world_sped_parti',{p_kind:p.k,p_nome:p.name,p_lat:p.lat,p_lon:p.lon});if(error)throw error;toast(data.msg);if(data.ok&&p.k==='sponsor'&&p.sk){try{dbEvent(p.sk,'scheda');}catch(e){}}}catch(e){toast('Non riuscito: riprova');}
@@ -167,7 +169,7 @@ async function supSped(box){const d=SUP.d;const H=supPlaces();const via=supVia()
 async function supRaccogli(id,b){if(b)b.disabled=true;let r=null;try{const{data,error}=await SB.rpc('world_sped_raccogli',{p_id:+id});if(error)throw error;r=data;}catch(e){toast('Non riuscito');}
   if(r&&!r.ok)toast(r.msg);
   if(r&&r.ok){const g=[r.legno?'🪵 +'+r.legno:'',r.cibo?'🥫 +'+r.cibo:'',r.carb?'⛽ +'+r.carb:'',r.energia?'🔋 +'+r.energia:'',r.xp?'⭐ +'+r.xp:''].filter(Boolean).join(' ');
-    toast(`${r.ko?'🧟 ':'🎒 '}${r.msg}: ${g}${r.mattoni?' · 💰 tesoro 🧱 +'+r.mattoni:''}`);RES.t=0;try{resLoad(true);}catch(e){}try{wMine(true);}catch(e){}
+    toast(`${r.ko?'🧟 ':'🎒 '}${r.chi?r.chi+': ':''}${r.msg}: ${g}${r.mattoni?' · 💰 tesoro 🧱 +'+r.mattoni:''}`);RES.t=0;try{resLoad(true);}catch(e){}try{wMine(true);}catch(e){}
     if(r.salito){await supLoad(true);supSalito(r.grado);return;}}
   supSheet('sped');}
 function supSalito(g){openSheet('🎖️ Sei salito di grado!',`<div class="supup"><b>🎖️ ${g}</b><p>Il tuo superstite è più esperto: hai <b>un punto abilità</b> da usare e il raggio delle spedizioni è più ampio.</p></div>
@@ -215,7 +217,7 @@ function supGdItems(I){const d=SUP.d;if(!d)return;const r=supReady();
   if(r)I.push({p:70,ic:'🎒',t:`Il tuo superstite è tornato${r>1?` (${r} spedizioni)`:''}`,why:'Raccogli le provviste e l’esperienza.',acts:[{b:'🎁 Raccogli',run:async()=>{supSheet('sped');return{skip:1};}}]});
   if(!d.serie_oggi)I.push({p:55,ic:'📅',t:`Serie di giorni: ritira il premio${d.serie?` (giorno ${(d.serie%7)+1})`:''}`,why:'Cresce per 7 giorni di fila: il 7° dà 🧱 50.',acts:[{b:'📅 Ritira',run:async()=>{supSheet('io');return{skip:1};}}]});
   if(d.punti)I.push({p:52,ic:'🧠',t:`Hai ${d.punti} ${d.punti===1?'punto abilità':'punti abilità'} da usare`,why:'Più raggio, più energia, meno rischio, più tesori o più Mattoni al Mercato.',acts:[{b:'🧠 Scegli',run:async()=>{supSheet('io');return{skip:1};}}]});
-  if(d.energia>=Math.min(d.energia_max,3)&&supVia().length<(d.max_sped||1))I.push({p:d.energia>=d.energia_max?58:35,ic:'🔋',t:`Energia ${d.energia}/${d.energia_max}: manda una spedizione`,why:d.energia>=d.energia_max?'È piena: se non la usi, la ricarica si spreca.':'Provviste ed esperienza dai posti veri intorno alle tue case.',acts:[{b:'🎒 Scegli il posto',run:async()=>{supSheet('sped');return{skip:1};}}]});}
+  if(d.energia>=Math.min(d.energia_max,3)&&supLibere()>0)I.push({p:d.energia>=d.energia_max?58:35,ic:'🔋',t:`Energia ${d.energia}/${d.energia_max}: manda una spedizione`,why:d.energia>=d.energia_max?'È piena: se non la usi, la ricarica si spreca.':'Provviste ed esperienza dai posti veri intorno alle tue case.',acts:[{b:'🎒 Scegli il posto',run:async()=>{supSheet('sped');return{skip:1};}}]});}
 /* ---------- 🗺️ spedizioni in corso sulla mappa ---------- */
 /* tu sulla mappa: sopra casa tua, o in cammino verso la spedizione (linea tratteggiata) */
 function supMe(lm){try{const H=supPlaces();const home=H.find(h=>h.home)||H[0];if(!home)return;const d=SUP.d;const rk=supRank(d?d.grado:1);

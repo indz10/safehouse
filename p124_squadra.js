@@ -56,14 +56,14 @@ zEvery(()=>{try{if(typeof SB==='undefined'||!SB||SB.__sq80||!SB.rpc)return;const
    o world_squadra_rifiuta; compagni di prima senza specializzazione → sq2Spec → world_squadra_specializza;
    troppi compagni per i letti → sq2Tieni (scegli chi tenere, conferma con i nomi di chi si perde) → world_squadra_tieni. */
 const SQ_SPEC={difensore:['🛡️','Difensore','difende la casa dove dorme: +5 a piena salute'],combattente:['⚔️','Combattente','parte con i tuoi attacchi: +5 a piena salute'],
-  esploratore:['🎒','Esploratore','farà le spedizioni da solo (in arrivo): niente attacco né difesa']};
+  esploratore:['🎒','Esploratore','fa le spedizioni da solo, partendo dalla sua casa: niente attacco né difesa']};
 const SQ_MOT={fame:'se n’è andato per la fame',senza_letto:'perso: nessun letto libero',scelta:'lasciato andare'};
 function sq2N(x){return String(Math.round((+x||0)*100)/100).replace('.',',');}
 function sq2Avviso(d){if(!d||d.v!==2)return'';const r=(d.reclute||[]).length,z=(d.compagni||[]).filter(c=>!c.spec).length;
   if(d.senza_letto)return`🛏️ ${d.senza_letto} senza letto: scegli chi tenere`;if(r)return`🚑 ${r===1?'un superstite vuole':r+' superstiti vogliono'} unirsi`;if(z)return`🎖️ ${z} da specializzare (gratis)`;return'';}
 function sq2Liberi(d){return(d.case||[]).filter(c=>c.dormono<c.letti);}
-function sq2Riga(c,d){const sp=SQ_SPEC[c.spec],C=d.case||[];const altre=C.filter(x=>x.bid!==c.bid&&x.dormono<x.letti);const fuori=c.in_attacco||c.sfollato;
-  const st=c.sfollato?'⚔️ fuori in missione · senza letto: torna solo se se ne libera uno':c.in_attacco?'⚔️ fuori con un attacco':!c.spec?'🎖️ scegli la specializzazione':'';
+function sq2Riga(c,d){const sp=SQ_SPEC[c.spec],C=d.case||[];const altre=C.filter(x=>x.bid!==c.bid&&x.dormono<x.letti);const fuori=c.in_attacco||c.in_sped||c.sfollato;
+  const st=c.sfollato?'⚔️ fuori in missione · senza letto: torna solo se se ne libera uno':c.in_sped?'🎒 in spedizione: torna libero dopo il 📦 Raccogli':c.in_attacco?'⚔️ fuori con un attacco':!c.spec?'🎖️ scegli la specializzazione':'';
   const sal=Math.round(+c.salute||0),cls=sal>=100?'ok':sal>=50?'mez':'bas';
   return`<div class="sqrow sq2r ${fuori?'att':''} ${c.spec?'':'let'}" data-sqid="${c.id}"><span class="sqav">${sp?sp[0]:esc(c.nome[0])}</span><div><b>${esc(c.nome)}</b>
     <small>${sp?sp[1]:'Senza specializzazione'}${c.spec&&c.spec!=='esploratore'?` · ${c.spec==='difensore'?'🛡️':'⚔️'} +${sq2N(c.forza)}`:''}</small>
@@ -81,7 +81,7 @@ function sq2Sheet(d){const L=d.compagni||[],k=d.cfg||{},n=L.length,serve=n*(+k.c
   const vuota=`<div class="sqvuota"><span>🚑</span><p>Non hai ancora compagni. Salva un superstite in un evento 🚨: se hai un letto libero puoi farlo entrare nella tua squadra.</p><button class="btn" data-sqevt>🚨 Cerca un evento</button></div>`;
   const C=d.case||[];const blocchi=C.map(c=>{const qui=L.filter(x=>x.bid===c.bid);return`<div class="sqcasa"><div class="sqct"><b>${esc(sqCasa(c))}</b><small>🛏️ ${c.dormono}/${c.letti} letti · 🛡️ +${c.difesa} alla difesa</small></div>${qui.length?qui.map(x=>sq2Riga(x,d)).join(''):'<small class="muted">Nessuno dorme qui</small>'}</div>`;}).join('');
   const senza=L.filter(x=>!x.bid);
-  const regole=`<p class="muted sqreg">🛡️ I Difensori difendono la casa dove dormono (contro l’orda e gli attacchi), ⚔️ i Combattenti partono con i tuoi attacchi (li scegli nella scheda ⚔️, 🥫 1 a testa per il viaggio), 🎒 gli Esploratori faranno le spedizioni. Forza = 5 × salute: al 75% vale 3,75. La specializzazione si sceglie una volta sola. Chi perde un attacco o una casa sfondata dall’orda ha dei feriti (1 su 10, almeno uno: −10, −17 o −25% di salute, mai sotto l’1%). 🩹 La cura è subito: 🥫 1 a punto di salute. Ogni compagno mangia 🥫 3 al giorno: dopo 3 giorni senza mangiare se ne va. 4 letti per casa: se perdi una casa, prima trovano posto quelli fuori in missione, poi gli altri; chi resta senza letto se ne va.</p>`;
+  const regole=`<p class="muted sqreg">🛡️ I Difensori difendono la casa dove dormono (contro l’orda e gli attacchi), ⚔️ i Combattenti partono con i tuoi attacchi (li scegli nella scheda ⚔️, 🥫 1 a testa per il viaggio), 🎒 gli Esploratori fanno le spedizioni da soli, partendo dalla casa dove dormono (solo in piena salute). Forza = 5 × salute: al 75% vale 3,75. La specializzazione si sceglie una volta sola. Chi perde un attacco o una casa sfondata dall’orda ha dei feriti (1 su 10, almeno uno: −10, −17 o −25% di salute, mai sotto l’1%). 🩹 La cura è subito: 🥫 1 a punto di salute. Ogni compagno mangia 🥫 3 al giorno: dopo 3 giorni senza mangiare se ne va. 4 letti per casa: se perdi una casa, prima trovano posto quelli fuori in missione, poi gli altri; chi resta senza letto se ne va.</p>`;
   openSheet('🧑‍🤝‍🧑 La mia squadra',intro+(n?blocchi+(senza.length?`<div class="sqcasa"><div class="sqct"><b>🛏️ Senza letto</b><small>non contano finché non hanno un letto</small></div>${senza.map(x=>sq2Riga(x,d)).join('')}</div>`:''):vuota)+regole,c=>{
     const body=c.querySelector('.sheet-body')||c;
     const e=body.querySelector('[data-sqevt]');if(e)e.onclick=()=>{window.SHEET_BACK={t:'‹ Squadra',fn:squadraSheet};evtSheet();};
@@ -125,4 +125,34 @@ function sq2Tieni(d){const L=d.compagni||[],need=Math.min(L.length,d.capienza);w
 function sq2DopoSalvato(d){const R=d.reclute||[];const r=R[R.length-1];
   if(r&&new Date(r.scade_at).getTime()-Date.now()>((d.cfg||{}).recluta_ore||24)*3600000-120000){sq2Recluta(d,r.id);return;}
   toast('🚑 Salvato! Non hai letti liberi: non può entrare nella squadra (4 letti per casa)');}
+
+/* ===== SET-02c (migrazione 075): 🎒 chi parte in spedizione, 📻 Radio sulla durata =====
+   world_sup_info.unita = superstite principale + Esploratori (stato libero / in_sped / ferito / fuori / senza_letto, casa,
+   salute, cura). Ogni partenza world_sped_parti (scheda Spedizioni, posti, cassa…) con almeno un Esploratore reclutato
+   passa da sp2Scegli (SB.rpc avvolta, zEvery 'esplorazioni') → world_sped_parti_unita(…, p_compagno) (null = tu).
+   supCalc avvolta: durata × (1 − 5% × Radio). */
+const _supCalcRadio=supCalc;supCalc=function(km){const c=_supCalcRadio.apply(this,arguments);try{const d=SUP.d||{};if(d.radio_pct!=null&&d.radio)c.min=Math.max(1,Math.round(c.min*(1-Math.min(3,d.radio)*d.radio_pct/100)));}catch(e){}return c;};
+const SP2_ST={libero:['✅','pronto'],in_sped:['🎒','in spedizione'],ferito:['🩹','ferito: parte solo al 100%'],fuori:['⚔️','fuori in missione'],senza_letto:['🛏️','senza letto']};
+function sp2Km(u,a){if(u.tipo==='io'){try{return supKm({lat:a.p_lat,lon:a.p_lon});}catch(e){return null;}}if(u.lat==null)return null;return Math.max(0.2,Math.round(trM(u.lat,u.lon,a.p_lat,a.p_lon)/10)/100);}
+function sp2Scegli(a,orig){return new Promise(res=>{let fatto=false;const fine=r=>{if(fatto)return;fatto=true;res(r);};
+  const paint=()=>{const d=SUP.d||{},U=d.unita||[],R=+d.raggio_km||0;
+    const riga=(u,i)=>{const km=sp2Km(u,a),lont=km!=null&&R&&km>R;const st=u.tipo==='io'?(u.libero?SP2_ST.libero:['🎒','già fuori in spedizione']):(SP2_ST[u.stato]||['•',u.stato]);
+      const ok=(u.tipo==='io'?u.libero:u.stato==='libero')&&!lont;const casa=u.tipo==='io'?'parte dalla casa scelta':(u.bid?sqCasa({bid:u.bid,vera:!!u.vera}):'senza casa');
+      const torna=u.end_at&&new Date(u.end_at)>Date.now()?' · torna fra '+supLeft(u.end_at):u.end_at?' · tornato: raccogli':'';
+      return`<div class="sp2u ${ok?'':'no'}"><span class="sqav">${u.tipo==='io'?'🧑':'🎒'}</span><div><b>${esc(u.nome)}</b>
+        <small>${u.tipo==='io'?'Il tuo superstite':'Esploratore'} · ${esc(casa)}${km!=null?` · 📏 ${kmTxt(km)}`:''}</small>
+        <small>${st[0]} ${st[1]}${torna}${u.salute!=null?` · ❤️ ${Math.round(u.salute)}%`:''}${lont?' · troppo lontano da qui':''}</small></div>
+        ${ok?`<button class="btn small" data-sp2go="${i}">Parte</button>`:u.stato==='ferito'?`<button class="btn small ghost" data-sp2cura="${i}">🩹 Cura · 🥫 ${u.cura}</button>`:''}</div>`;};
+    openSheet('🎒 Chi parte?',`<p>Destinazione: <b>${esc(a.p_nome||'posto')}</b>. Ogni spedizione la fa una persona sola: tu, o un 🎒 Esploratore della tua squadra (parte dalla casa dove dorme).</p>
+      ${U.map(riga).join('')}${d.radio?`<p class="muted sp2r">📻 Radio livello ${d.radio}: durata −${d.radio*(d.radio_pct||5)}%</p>`:''}`,c=>{const b=c.querySelector('.sheet-body')||c;
+      b.querySelectorAll('[data-sp2go]').forEach(x=>x.onclick=async()=>{const u=U[+x.dataset.sp2go];x.disabled=true;
+        const r=await orig('world_sped_parti_unita',Object.assign({},a,{p_compagno:u.tipo==='io'?null:u.id}));fine(r);});
+      b.querySelectorAll('[data-sp2cura]').forEach(x=>x.onclick=async()=>{const u=U[+x.dataset.sp2cura];x.disabled=true;
+        try{const{data}=await orig('world_squadra_cura',{p_id:u.id,p_punti:null});toast(data&&data.msg||'Non riuscito');}catch(e){toast('Non riuscito');}
+        await supLoad(true);paint();});});};
+  paint();
+  const t=setInterval(()=>{if(fatto){clearInterval(t);return;}if(!document.querySelector('#sheet.open')){clearInterval(t);fine({data:{ok:false,msg:'Spedizione annullata'},error:null});}},400);});}
+zEvery(()=>{try{if(typeof SB==='undefined'||!SB||SB.__s2c||!SB.rpc)return;const o=SB.rpc.bind(SB);
+  SB.rpc=async function(fn,a){if(fn==='world_sped_parti'&&a&&!a.__diretto){try{const d=await supLoad(true);if(d&&Array.isArray(d.unita)&&d.unita.some(u=>u.tipo==='compagno'))return await sp2Scegli(a,o);}catch(e){}}
+    const r=await o.apply(this,arguments);try{if((fn==='world_sped_parti_unita'||fn==='world_sped_raccogli')&&r&&r.data&&r.data.ok){SQ.t=0;SUP.t=0;}}catch(e){}return r;};SB.__s2c=1;}catch(e){}},1000,'esplorazioni');
 </script>

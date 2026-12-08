@@ -1284,6 +1284,20 @@ begin
 end $$;
 
 --
+-- Name: w_casa_pt(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_casa_pt(p_user uuid, p_bid text) RETURNS TABLE(lat double precision, lon double precision)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select x.lat, x.lon from (
+    select h.lat, h.lon, 0 as o from public.world_homes h where h.user_id = p_user and h.building_id = p_bid and h.status in ('home','pending')
+    union all
+    select b.lat, b.lon, 1 from public.world_buildings b where b.owner = p_user and b.building_id = p_bid) x
+  order by x.o limit 1; $$;
+
+--
 -- Name: w_casa_singola(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3247,6 +3261,16 @@ CREATE FUNCTION public.w_pvp_cfg() RETURNS jsonb
   $$;
 
 --
+-- Name: w_radio_durata(integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_radio_durata(p_min integer, p_radio integer) RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select greatest(1, round(p_min * (1 - least((public.w_squadra_cfg()->>'radio_max')::int, greatest(0, coalesce(p_radio, 0)))
+                                        * (public.w_squadra_cfg()->>'radio_pct')::numeric / 100.0)))::int; $$;
+
+--
 -- Name: w_radius(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3719,6 +3743,95 @@ begin
 end $$;
 
 --
+-- Name: w_sped_avvia(uuid, text, text, double precision, double precision, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_sped_avvia(me uuid, p_kind text, p_nome text, p_lat double precision, p_lon double precision, p_compagno bigint) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare s public.world_superstite; cp public.world_compagni; k jsonb := public.w_squadra_cfg(); spid uuid; km numeric; c json; en int; mins int; base int; rd int;
+  h int; nid bigint; notte boolean; co json; cc int; ck int; w public.world_wallet; mz text; casa text; clat double precision; clon double precision; chi text;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if p_kind not in ('cibo','legno','carb','farmaco','misto','sponsor') then return json_build_object('ok', false, 'msg', 'Posto sconosciuto'); end if;
+  if p_lat is null or p_lon is null then return json_build_object('ok', false, 'msg', 'Posto senza posizione'); end if;
+  if p_kind = 'sponsor' then
+    select sp.id into spid from public.sponsors sp where sp.active and sp.lat is not null
+      and public.w_km(p_lat, p_lon, sp.lat, sp.lon) < 0.06 order by public.w_km(p_lat, p_lon, sp.lat, sp.lon) limit 1;
+    if spid is null then return json_build_object('ok', false, 'msg', 'Questa attività non è più sponsor: scegli un altro posto'); end if;
+  end if;
+  s := public.w_sup(me);
+  -- una richiesta alla volta per giocatore: energia, scorte e unità non si usano due volte
+  select * into s from public.world_superstite where user_id = me for update;
+  if p_compagno is null then
+    if (select count(*) from public.world_spedizioni where user_id = me and stato = 'via' and unita = 'io') >= (k->>'sped_personali')::int then
+      return json_build_object('ok', false, 'occupato', true, 'msg', 'Sei già fuori in spedizione: raccogli quella prima di ripartire (o manda un 🎒 Esploratore)');
+    end if;
+    km := public.w_sped_km(me, p_lat, p_lon);
+    chi := coalesce(nullif(s.nome, ''), 'Il tuo superstite');
+  else
+    perform public.w_squadra_sistema(me);
+    select * into cp from public.world_compagni where id = p_compagno and user_id = me for update;
+    if cp.id is null then return json_build_object('ok', false, 'msg', 'Compagno non trovato'); end if;
+    if cp.spec is distinct from 'esploratore' then return json_build_object('ok', false, 'msg', 'Solo gli 🎒 Esploratori fanno spedizioni'); end if;
+    if cp.sped_id is not null or cp.attacco_id is not null or cp.sfollato then
+      return json_build_object('ok', false, 'occupato', true, 'msg', cp.nome || ' è già fuori: torna libero dopo il 📦 Raccogli'); end if;
+    if cp.bid is null then return json_build_object('ok', false, 'msg', cp.nome || ' non ha un letto: dagli una casa prima'); end if;
+    if cp.salute < (k->>'esploratore_salute_partenza')::numeric then
+      return json_build_object('ok', false, 'ferito', true, 'cura', ceil((k->>'salute_max')::numeric - cp.salute)::int * (k->>'cura_cibo')::int,
+        'msg', format('%s è al %s%%: parte solo in piena salute. 🩹 Curalo con 🥫 %s', cp.nome, round(cp.salute), ceil((k->>'salute_max')::numeric - cp.salute)::int * (k->>'cura_cibo')::int));
+    end if;
+    select q.lat, q.lon into clat, clon from public.w_casa_pt(me, cp.bid) q;
+    if clat is null then return json_build_object('ok', false, 'msg', cp.nome || ' dorme in una casa che non trovo: spostalo in un’altra'); end if;
+    km := round(public.w_km(clat, clon, p_lat, p_lon)::numeric, 2);
+    casa := cp.bid; chi := cp.nome;
+  end if;
+  if km is null then return json_build_object('ok', false, 'msg', 'Ti serve una casa nel mondo: le spedizioni partono da lì'); end if;
+  km := greatest(0.2, km);
+  if km > public.w_sup_raggio(s.xp, s.abil) then
+    return json_build_object('ok', false, 'msg', format('È a %s km%s: il raggio è %s km (sali di grado o usa 🧭 Esploratore)', km,
+      case when p_compagno is not null then ' dalla casa di ' || chi else '' end, public.w_sup_raggio(s.xp, s.abil)));
+  end if;
+  if exists (select 1 from public.world_spedizioni where user_id = me and abs(lat - p_lat) < 0.0003 and abs(lon - p_lon) < 0.0004 and start_at > now() - interval '12 hours') then
+    return json_build_object('ok', false, 'msg', 'Ci sei già stato: il posto si riempie di nuovo fra 12 ore');
+  end if;
+  h := extract(hour from now() at time zone 'Europe/Rome'); notte := h >= 20 or h < 7;
+  c := public.w_sped_calc(km, s.abil, s.equip, notte);
+  mz := public.w_mz_eff(me, km * 2);
+  en := public.w_mz_en(mz, (c->>'energia')::int);
+  base := 2 * public.w_viaggio_mz(km, mz) + (public.w_pvp_cfg()->>'sped_ricerca')::int;
+  rd := public.w_eq(s.equip, 'radio');
+  mins := public.w_radio_durata(base, rd);
+  if s.energia < en then
+    return json_build_object('ok', false, 'energia_poca', true, 'msg', format('Serve %s energia %s: ne hai %s (una carica ogni %s min, o 🥫 %s = 🔋 1 in 🛒 Bottega). Con un mezzo a motore non serve energia', en, public.w_mz_nome(mz), s.energia, public.w_en_ric(s.abil), (public.w_en_cfg()->>'cibo_per_energia')::int));
+  end if;
+  co := public.w_sped_costo(km); cc := (co->>'cibo')::int; ck := public.w_mz_carb(mz, km * 2);
+  co := json_build_object('cibo', cc, 'carb', ck, 'mezzo', mz, 'cap', public.w_mz_cap(mz), 'radio', rd, 'durata_base', base, 'chi', chi);
+  w := public.w_wallet(me);
+  if w.cibo < cc or w.carb < ck then
+    return json_build_object('ok', false, 'msg', format('Per il viaggio servono 🥫 %s%s: vai di persona con la Lente (gratis) o prendi scorte', cc, case when ck > 0 then ' e ⛽ ' || ck else '' end));
+  end if;
+  update public.world_wallet set cibo = cibo - cc, carb = carb - ck where user_id = me;
+  update public.world_superstite set energia = energia - en,
+    energia_at = case when energia >= public.w_en_max(abil) then now() else energia_at end where user_id = me;
+  insert into public.world_spedizioni(user_id, kind, nome, lat, lon, km, end_at, rischio, energia, calc, unita, compagno_id, casa, radio, durata_base)
+    values (me, p_kind, left(coalesce(nullif(trim(p_nome), ''), 'Posto senza nome'), 60), p_lat, p_lon, km, now() + make_interval(mins => mins), (c->>'rischio')::int, en,
+            (c::jsonb || co::jsonb), case when p_compagno is null then 'io' else 'compagno' end, p_compagno, casa, rd, base)
+    returning world_spedizioni.id into nid;
+  if p_compagno is not null then update public.world_compagni set sped_id = nid where id = p_compagno; end if;
+  if spid is not null then
+    update public.world_spedizioni set calc = calc || jsonb_build_object('sponsor', spid) where id = nid;
+    insert into public.sponsor_events(sponsor_id, kind) values (spid, 'spedizione');
+  end if;
+  return json_build_object('ok', true, 'id', nid, 'min', mins, 'min_base', base, 'radio', rd, 'energia', en, 'cibo', cc, 'carb', ck, 'end_at', now() + make_interval(mins => mins),
+    'mezzo', mz, 'cap', public.w_mz_cap(mz), 'chi', chi, 'compagno', p_compagno,
+    'msg', format('🎒 %s è partito %s! Torna fra %s min%s · 🥫 −%s%s%s · bottino ×%s', chi, public.w_mz_nome(mz), mins,
+      case when rd > 0 then format(' (📻 −%s%%)', rd * (k->>'radio_pct')::int) else '' end,
+      cc, case when ck > 0 then ' ⛽ −' || ck else '' end, case when en > 0 then ' 🔋 −' || en else '' end, replace(public.w_mz_cap(mz)::text, '.', ',')));
+end $$;
+
+--
 -- Name: w_sped_calc(numeric, jsonb, jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3804,7 +3917,11 @@ CREATE FUNCTION public.w_squadra_cfg() RETURNS jsonb
     'esploratore_salute_partenza', 100,
     'recluta_ore', 24,                -- quanto resta in attesa un superstite salvato
     'cibo_viaggio', 1, 'porta_min', 30,
-    'migrazione_salute_feriti', 83,   -- 074: chi era ferito prima diventa 83%
+    'migrazione_salute_feriti', 83,
+    -- SET-02c (075): esplorazioni
+    'radio_pct', 5, 'radio_max', 3,   -- −5% di durata delle spedizioni per livello della Radio (0–3)
+    'sped_personali', 1,              -- spedizioni personali del superstite principale nello stesso momento
+    'sped_ko_danno', 0,               -- ferita all'Esploratore se la spedizione va male (0 = nessuna, come prima)   -- 074: chi era ferito prima diventa 83%
     -- chiavi di prima (065), lette solo dalle vecchie app
     'forza_base', 5, 'forza_gradi', 0, 'ferita_ore', 0); $$;
 
@@ -3846,15 +3963,15 @@ begin
   -- chi era partito con un attacco già finito torna
   update public.world_compagni c set attacco_id = null where c.user_id = p_user and c.attacco_id is not null
     and not exists (select 1 from public.world_attacchi a where a.id = c.attacco_id and a.stato = 'viaggio');
-  for r in select c.id, c.attacco_id from public.world_compagni c
+  for r in select c.id, (c.attacco_id is not null or c.sped_id is not null) as fuori from public.world_compagni c
             where c.user_id = p_user
               and ((c.bid is not null and not exists (select 1 from public.w_case_possedute(p_user) p where p.bid = c.bid))
                    or (c.bid is null and c.sfollato))
-            order by (c.attacco_id is not null) desc, c.salute desc, c.id loop
+            order by (c.attacco_id is not null or c.sped_id is not null) desc, c.salute desc, c.id loop
     lb := public.w_letto_libero(p_user);
     if lb is not null then
       update public.world_compagni set bid = lb, sfollato = false where id = r.id;
-    elsif r.attacco_id is not null then
+    elsif r.fuori then
       update public.world_compagni set bid = null, sfollato = true where id = r.id;   -- il letto si cerca al ritorno
     else
       perform public.w_comp_perdi(r.id, 'senza_letto');
@@ -9810,60 +9927,20 @@ end $$;
 --
 
 CREATE FUNCTION public.world_sped_parti(p_kind text, p_nome text, p_lat double precision, p_lon double precision) RETURNS json
-    LANGUAGE plpgsql SECURITY DEFINER
+    LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare me uuid := auth.uid(); s public.world_superstite; spid uuid; km numeric; c json; en int; mins int; h int; nid bigint; notte boolean;
-  co json; cc int; ck int; w public.world_wallet; mz text;
-begin
-  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
-  if p_kind not in ('cibo','legno','carb','farmaco','misto','sponsor') then return json_build_object('ok', false, 'msg', 'Posto sconosciuto'); end if;
-  if p_kind = 'sponsor' then
-    select sp.id into spid from public.sponsors sp where sp.active and sp.lat is not null
-      and public.w_km(p_lat, p_lon, sp.lat, sp.lon) < 0.06 order by public.w_km(p_lat, p_lon, sp.lat, sp.lon) limit 1;
-    if spid is null then return json_build_object('ok', false, 'msg', 'Questa attività non è più sponsor: scegli un altro posto'); end if;
-  end if;
-  if p_lat is null or p_lon is null then return json_build_object('ok', false, 'msg', 'Posto senza posizione'); end if;
-  s := public.w_sup(me);
-  km := public.w_sped_km(me, p_lat, p_lon);
-  if km is null then return json_build_object('ok', false, 'msg', 'Ti serve una casa nel mondo: le spedizioni partono da lì'); end if;
-  km := greatest(0.2, km);
-  if km > public.w_sup_raggio(s.xp, s.abil) then
-    return json_build_object('ok', false, 'msg', format('È a %s km: il tuo raggio è %s km (sali di grado o usa 🧭 Esploratore)', km, public.w_sup_raggio(s.xp, s.abil)));
-  end if;
-  if (select count(*) from public.world_spedizioni where user_id = me and stato = 'via') >= 1 + public.w_eq(s.equip, 'radio') then
-    return json_build_object('ok', false, 'msg', 'La squadra è già fuori: raccogli prima chi è tornato (📻 la Radio ne fa partire di più)');
-  end if;
-  if exists (select 1 from public.world_spedizioni where user_id = me and abs(lat - p_lat) < 0.0003 and abs(lon - p_lon) < 0.0004 and start_at > now() - interval '12 hours') then
-    return json_build_object('ok', false, 'msg', 'Ci sei già stato: il posto si riempie di nuovo fra 12 ore');
-  end if;
-  h := extract(hour from now() at time zone 'Europe/Rome'); notte := h >= 20 or h < 7;
-  c := public.w_sped_calc(km, s.abil, s.equip, notte);
-  -- tempo e carburante dal mezzo (035): andata e ritorno + ricerca; più veloce = più ⛽
-  mz := public.w_mz_eff(me, km * 2);
-  en := public.w_mz_en(mz, (c->>'energia')::int); mins := 2 * public.w_viaggio_mz(km, mz) + (public.w_pvp_cfg()->>'sped_ricerca')::int;
-  if s.energia < en then
-    return json_build_object('ok', false, 'energia_poca', true, 'msg', format('Serve %s energia %s: ne hai %s (una carica ogni %s min, o 🥫 %s = 🔋 1 in 🛒 Bottega). Con un mezzo a motore non serve energia', en, public.w_mz_nome(mz), s.energia, public.w_en_ric(s.abil), (public.w_en_cfg()->>'cibo_per_energia')::int));
-  end if;
-  co := public.w_sped_costo(km); cc := (co->>'cibo')::int; ck := public.w_mz_carb(mz, km * 2);
-  co := json_build_object('cibo', cc, 'carb', ck, 'mezzo', mz, 'cap', public.w_mz_cap(mz));
-  w := public.w_wallet(me);
-  if w.cibo < cc or w.carb < ck then
-    return json_build_object('ok', false, 'msg', format('Per il viaggio servono 🥫 %s%s: vai di persona con la Lente (gratis) o prendi scorte', cc, case when ck > 0 then ' e ⛽ ' || ck else '' end));
-  end if;
-  update public.world_wallet set cibo = cibo - cc, carb = carb - ck where user_id = me;
-  update public.world_superstite set energia = energia - en,
-    energia_at = case when energia >= public.w_en_max(abil) then now() else energia_at end where user_id = me;
-  insert into public.world_spedizioni(user_id, kind, nome, lat, lon, km, end_at, rischio, energia, calc)
-    values (me, p_kind, left(coalesce(nullif(trim(p_nome), ''), 'Posto senza nome'), 60), p_lat, p_lon, km, now() + make_interval(mins => mins), (c->>'rischio')::int, en, (c::jsonb || co::jsonb))
-    returning world_spedizioni.id into nid;
-  if spid is not null then
-    update public.world_spedizioni set calc = calc || jsonb_build_object('sponsor', spid) where id = nid;
-    insert into public.sponsor_events(sponsor_id, kind) values (spid, 'spedizione');
-  end if;
-  return json_build_object('ok', true, 'id', nid, 'min', mins, 'energia', en, 'cibo', cc, 'carb', ck, 'end_at', now() + make_interval(mins => mins),
-    'mezzo', mz, 'cap', public.w_mz_cap(mz), 'msg', format('🎒 Partito %s! Torna fra %s min · 🥫 −%s%s%s · bottino ×%s', public.w_mz_nome(mz), mins, cc, case when ck > 0 then ' ⛽ −' || ck else '' end, case when en > 0 then ' 🔋 −' || en else '' end, replace(public.w_mz_cap(mz)::text, '.', ',')));
-end $$;
+  select public.w_sped_avvia(auth.uid(), p_kind, p_nome, p_lat, p_lon, null); $$;
+
+--
+-- Name: world_sped_parti_unita(text, text, double precision, double precision, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_sped_parti_unita(p_kind text, p_nome text, p_lat double precision, p_lon double precision, p_compagno bigint) RETURNS json
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select public.w_sped_avvia(auth.uid(), p_kind, p_nome, p_lat, p_lon, p_compagno); $$;
 
 --
 -- Name: world_sped_raccogli(bigint); Type: FUNCTION; Schema: public; Owner: -
@@ -9874,6 +9951,7 @@ CREATE FUNCTION public.world_sped_raccogli(p_id bigint) RETURNS json
     SET search_path TO 'public'
     AS $$
 declare me uuid := auth.uid(); x public.world_spedizioni; s public.world_superstite; w public.world_wallet; c jsonb; b int; ko boolean;
+  cp public.world_compagni; kq jsonb := public.w_squadra_cfg(); fer numeric := 0;
   l int := 0; f int := 0; k int := 0; e int := 0; xp int; mt int := 0; got json; day text := to_char(now() at time zone 'Europe/Rome','YYYY-MM-DD'); g0 int; tes int;
 begin
   if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
@@ -9904,8 +9982,15 @@ begin
   update public.world_spedizioni set stato = 'raccolta', avvisato = true,
     esito = jsonb_build_object('ko', ko, 'legno', (got->>'legno')::int, 'cibo', (got->>'cibo')::int, 'carb', (got->>'carb')::int, 'energia', e, 'xp', xp, 'mattoni', mt)
     where id = p_id;
+  -- 🎒 l'Esploratore torna libero (ed eventualmente ferito se è andata male, secondo w_squadra_cfg.sped_ko_danno)
+  if x.compagno_id is not null then
+    fer := case when ko then coalesce((kq->>'sped_ko_danno')::numeric, 0) else 0 end;
+    update public.world_compagni set sped_id = null, salute = greatest((kq->>'salute_min')::numeric, salute - fer)
+     where id = x.compagno_id and sped_id = x.id returning * into cp;
+    perform public.w_squadra_letti(me);   -- se nel frattempo aveva perso il letto, ne cerca uno (o se ne va)
+  end if;
   s := public.w_sup(me);
-  return json_build_object('ok', true, 'ko', ko, 'legno', (got->>'legno')::int, 'cibo', (got->>'cibo')::int, 'carb', (got->>'carb')::int,
+  return json_build_object('ok', true, 'ko', ko, 'compagno', x.compagno_id, 'chi', coalesce(cp.nome, x.calc->>'chi'), 'ferita', fer, 'legno', (got->>'legno')::int, 'cibo', (got->>'cibo')::int, 'carb', (got->>'carb')::int,
     'energia', e, 'xp', xp, 'mattoni', mt, 'grado', public.w_grado(s.xp), 'salito', public.w_grado(s.xp) > g0,
     'msg', case when ko then 'Gli zombie l’hanno inseguito: ha portato a casa metà' else 'Spedizione riuscita' end);
 end $$;
@@ -9924,7 +10009,7 @@ begin
   perform public.w_squadra_sistema(me);
   select * into c from public.world_compagni where id = p_id and user_id = me for update;
   if c.id is null then return json_build_object('ok', false, 'msg', 'Compagno non trovato'); end if;
-  if c.attacco_id is not null or c.sfollato then return json_build_object('ok', false, 'msg', 'È fuori in missione: lo curi quando torna'); end if;
+  if c.attacco_id is not null or c.sped_id is not null or c.sfollato then return json_build_object('ok', false, 'msg', 'È fuori in missione: lo curi quando torna'); end if;
   manca := ceil((k->>'salute_max')::numeric - c.salute)::int;
   if manca <= 0 then return json_build_object('ok', false, 'msg', 'È già in piena salute'); end if;
   punti := least(manca, coalesce(p_punti, manca));
@@ -9966,7 +10051,7 @@ begin
     'reclute', coalesce((select json_agg(json_build_object('id', r.id, 'nome', r.nome, 'scade_at', r.scade_at) order by r.id)
         from public.world_reclute r where r.user_id = me and r.scade_at > now()), '[]'::json),
     'compagni', coalesce((select json_agg(json_build_object('id', c.id, 'nome', c.nome, 'bid', c.bid, 'fame', c.fame, 'spec', c.spec,
-        'salute', round(c.salute, 1), 'in_attacco', c.attacco_id is not null, 'sfollato', c.sfollato,
+        'salute', round(c.salute, 1), 'in_attacco', c.attacco_id is not null, 'in_sped', c.sped_id is not null, 'sfollato', c.sfollato,
         'cura', ceil((k->>'salute_max')::numeric - c.salute)::int * (k->>'cura_cibo')::int,
         'forza', case c.spec when 'difensore' then round(public.w_comp_val(c.salute, (k->>'forza_difensore')::numeric), 2)
                              when 'combattente' then round(public.w_comp_val(c.salute, (k->>'forza_combattente')::numeric), 2) else 0 end,
@@ -10076,7 +10161,7 @@ begin
   perform public.w_squadra_sistema(me);
   select * into c from public.world_compagni where id = p_id and user_id = me for update;
   if c.id is null then return json_build_object('ok', false, 'msg', 'Compagno non trovato'); end if;
-  if c.attacco_id is not null or c.sfollato then return json_build_object('ok', false, 'msg', 'È fuori in missione'); end if;
+  if c.attacco_id is not null or c.sped_id is not null or c.sfollato then return json_build_object('ok', false, 'msg', 'È fuori in missione'); end if;
   if c.bid is not distinct from p_bid then return json_build_object('ok', false, 'msg', 'Dorme già lì'); end if;
   if not exists (select 1 from public.w_case_letti(me) l where l.bid = p_bid) then return json_build_object('ok', false, 'msg', 'Non è una tua casa'); end if;
   if (select count(*) from public.world_compagni where user_id = me and bid = p_bid) >= (k->>'letti')::int then
@@ -10107,7 +10192,7 @@ begin
      or exists (select 1 from unnest(p_tieni) x where not exists (select 1 from public.world_compagni c where c.id = x and c.user_id = me)) then
     return json_build_object('ok', false, 'msg', 'Scegli esattamente ' || serve || ' compagni da tenere', 'serve', serve);
   end if;
-  if exists (select 1 from public.world_compagni c where c.user_id = me and c.attacco_id is not null and not (c.id = any(p_tieni))) then
+  if exists (select 1 from public.world_compagni c where c.user_id = me and (c.attacco_id is not null or c.sped_id is not null) and not (c.id = any(p_tieni))) then
     return json_build_object('ok', false, 'msg', 'Chi è fuori in missione resta per forza: sceglilo tra quelli da tenere');
   end if;
   for r in select id, nome from public.world_compagni where user_id = me and not (id = any(p_tieni)) order by id loop
@@ -10225,7 +10310,7 @@ CREATE FUNCTION public.world_sup_info() RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare me uuid := auth.uid(); s public.world_superstite; inv json; g int; gb int; c jsonb := public.w_prog_cfg(); today date := (now() at time zone 'Europe/Rome')::date;
+declare me uuid := auth.uid(); kq jsonb := public.w_squadra_cfg(); s public.world_superstite; inv json; g int; gb int; c jsonb := public.w_prog_cfg(); today date := (now() at time zone 'Europe/Rome')::date;
 begin
   if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
   perform public.w_wallet(me);
@@ -10245,14 +10330,30 @@ begin
     'prossima_s', case when s.energia >= public.w_en_max(s.abil) then 0
                        else greatest(0, round(extract(epoch from (s.energia_at + make_interval(mins => public.w_en_ric(s.abil)) - now()))))::int end,
     'raggio_km', public.w_sup_raggio(s.xp, s.abil),
-    'max_sped', 1 + public.w_eq(s.equip, 'radio'),
+    -- 075: spedizioni insieme = Esploratori reclutati + 1 (il superstite principale); la Radio accorcia la durata
+    'max_sped', 1 + (select count(*) from public.world_compagni c where c.user_id = me and c.spec = 'esploratore'),
+    'radio', public.w_eq(s.equip, 'radio'), 'radio_pct', (kq->>'radio_pct')::int,
+    'unita', (select json_agg(u0.u order by u0.o, u0.id) from (
+        select 0 as o, 0::bigint as id, json_build_object('tipo', 'io', 'nome', coalesce(nullif(s.nome, ''), 'Il tuo superstite'),
+          'libero', not exists (select 1 from public.world_spedizioni z where z.user_id = me and z.stato = 'via' and z.unita = 'io'),
+          'end_at', (select z.end_at from public.world_spedizioni z where z.user_id = me and z.stato = 'via' and z.unita = 'io' limit 1)) as u
+        union all
+        select 1, c.id, json_build_object('tipo', 'compagno', 'id', c.id, 'nome', c.nome, 'bid', c.bid, 'salute', round(c.salute, 1),
+          'vera', exists (select 1 from public.world_homes h where h.user_id = me and h.building_id = c.bid and h.status in ('home','pending')),
+          'cura', ceil((kq->>'salute_max')::numeric - c.salute)::int * (kq->>'cura_cibo')::int,
+          'stato', case when c.sped_id is not null then 'in_sped' when c.attacco_id is not null or c.sfollato then 'fuori'
+                        when c.bid is null then 'senza_letto' when c.salute < (kq->>'esploratore_salute_partenza')::numeric then 'ferito' else 'libero' end,
+          'end_at', (select z.end_at from public.world_spedizioni z where z.id = c.sped_id),
+          'lat', (select q.lat from public.w_casa_pt(me, c.bid) q), 'lon', (select q.lon from public.w_casa_pt(me, c.bid) q))
+        from public.world_compagni c where c.user_id = me and c.spec = 'esploratore') u0(o, id, u)),
     'serie', case when s.serie_day >= today - 1 then s.serie else 0 end,
     'serie_oggi', coalesce(s.serie_day = today, false),
     'share_oggi', coalesce(s.share_day = today, false),
     'inviti', inv,
     'notte', extract(hour from now() at time zone 'Europe/Rome') >= 20 or extract(hour from now() at time zone 'Europe/Rome') < 7,
     'spedizioni', (select coalesce(json_agg(json_build_object('id', x.id, 'kind', x.kind, 'nome', x.nome, 'lat', x.lat, 'lon', x.lon, 'km', x.km,
-                     'start_at', x.start_at, 'end_at', x.end_at, 'rischio', x.rischio, 'stato', x.stato, 'esito', x.esito) order by x.o, x.end_at desc), '[]'::json)
+                     'start_at', x.start_at, 'end_at', x.end_at, 'rischio', x.rischio, 'stato', x.stato, 'esito', x.esito,
+                     'unita', x.unita, 'compagno', x.compagno_id, 'chi', x.calc->>'chi', 'radio', x.radio, 'durata_base', x.durata_base) order by x.o, x.end_at desc), '[]'::json)
                    from (select a.*, 0 as o from public.world_spedizioni a where a.user_id = me and a.stato = 'via'
                          union all
                          select y.*, 1 from (select * from public.world_spedizioni b where b.user_id = me and b.stato <> 'via' and b.end_at > now() - interval '24 hours'
@@ -11473,6 +11574,7 @@ CREATE TABLE public.world_compagni (
     spec text,
     salute numeric(6,3) DEFAULT 100 NOT NULL,
     sfollato boolean DEFAULT false NOT NULL,
+    sped_id bigint,
     CONSTRAINT world_compagni_salute_ok CHECK (((salute >= (0)::numeric) AND (salute <= (100)::numeric))),
     CONSTRAINT world_compagni_spec_ok CHECK (((spec IS NULL) OR (spec = ANY (ARRAY['difensore'::text, 'combattente'::text, 'esploratore'::text]))))
 );
@@ -12604,8 +12706,14 @@ CREATE TABLE public.world_spedizioni (
     stato text DEFAULT 'via'::text NOT NULL,
     esito jsonb,
     avvisato boolean DEFAULT false NOT NULL,
+    unita text,
+    compagno_id bigint,
+    casa text,
+    radio integer DEFAULT 0 NOT NULL,
+    durata_base integer,
     CONSTRAINT world_spedizioni_kind_check CHECK ((kind = ANY (ARRAY['cibo'::text, 'legno'::text, 'carb'::text, 'farmaco'::text, 'misto'::text, 'sponsor'::text]))),
-    CONSTRAINT world_spedizioni_stato_check CHECK ((stato = ANY (ARRAY['via'::text, 'raccolta'::text])))
+    CONSTRAINT world_spedizioni_stato_check CHECK ((stato = ANY (ARRAY['via'::text, 'raccolta'::text]))),
+    CONSTRAINT world_spedizioni_unita_ok CHECK (((unita IS NULL) OR (unita = ANY (ARRAY['io'::text, 'compagno'::text, 'vecchia'::text]))))
 );
 
 --
@@ -14066,6 +14174,18 @@ CREATE INDEX world_scontri_u ON public.world_scontri USING btree (user_id, stato
 CREATE UNIQUE INDEX world_scontri_zid ON public.world_scontri USING btree (user_id, zid);
 
 --
+-- Name: world_spedizioni_comp_una; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX world_spedizioni_comp_una ON public.world_spedizioni USING btree (compagno_id) WHERE ((stato = 'via'::text) AND (compagno_id IS NOT NULL));
+
+--
+-- Name: world_spedizioni_io_una; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX world_spedizioni_io_una ON public.world_spedizioni USING btree (user_id) WHERE ((stato = 'via'::text) AND (unita = 'io'::text));
+
+--
 -- Name: world_spedizioni_tick; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -14076,6 +14196,12 @@ CREATE INDEX world_spedizioni_tick ON public.world_spedizioni USING btree (end_a
 --
 
 CREATE INDEX world_spedizioni_user ON public.world_spedizioni USING btree (user_id, stato);
+
+--
+-- Name: world_spedizioni_via; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX world_spedizioni_via ON public.world_spedizioni USING btree (user_id) WHERE (stato = 'via'::text);
 
 --
 -- Name: world_sup_lavori_u; Type: INDEX; Schema: public; Owner: -
@@ -16171,6 +16297,13 @@ REVOKE ALL ON FUNCTION public.w_casa_manca_tick() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_casa_manca_tick() TO service_role;
 
 --
+-- Name: FUNCTION w_casa_pt(p_user uuid, p_bid text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_casa_pt(p_user uuid, p_bid text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_casa_pt(p_user uuid, p_bid text) TO service_role;
+
+--
 -- Name: FUNCTION w_casa_vicina_km(p_user uuid, p_lat double precision, p_lon double precision); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16648,6 +16781,13 @@ REVOKE ALL ON FUNCTION public.w_punti_liberi(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_punti_liberi(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION w_radio_durata(p_min integer, p_radio integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_radio_durata(p_min integer, p_radio integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_radio_durata(p_min integer, p_radio integer) TO service_role;
+
+--
 -- Name: FUNCTION w_raduni_tick(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16763,6 +16903,13 @@ REVOKE ALL ON FUNCTION public.w_slope(p_bid text) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.w_sorpresa(p_posto text, p_ciclo integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_sorpresa(p_posto text, p_ciclo integer) TO service_role;
+
+--
+-- Name: FUNCTION w_sped_avvia(me uuid, p_kind text, p_nome text, p_lat double precision, p_lon double precision, p_compagno bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_sped_avvia(me uuid, p_kind text, p_nome text, p_lat double precision, p_lon double precision, p_compagno bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_sped_avvia(me uuid, p_kind text, p_nome text, p_lat double precision, p_lon double precision, p_compagno bigint) TO service_role;
 
 --
 -- Name: FUNCTION w_sped_km(p_user uuid, p_lat double precision, p_lon double precision); Type: ACL; Schema: public; Owner: -
@@ -18296,6 +18443,13 @@ GRANT ALL ON FUNCTION public.world_shout(p_to uuid, p_code integer) TO authentic
 
 REVOKE ALL ON FUNCTION public.world_sped_parti(p_kind text, p_nome text, p_lat double precision, p_lon double precision) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.world_sped_parti(p_kind text, p_nome text, p_lat double precision, p_lon double precision) TO authenticated;
+
+--
+-- Name: FUNCTION world_sped_parti_unita(p_kind text, p_nome text, p_lat double precision, p_lon double precision, p_compagno bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_sped_parti_unita(p_kind text, p_nome text, p_lat double precision, p_lon double precision, p_compagno bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_sped_parti_unita(p_kind text, p_nome text, p_lat double precision, p_lon double precision, p_compagno bigint) TO authenticated;
 
 --
 -- Name: FUNCTION world_sped_raccogli(p_id bigint); Type: ACL; Schema: public; Owner: -
