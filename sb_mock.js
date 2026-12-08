@@ -150,6 +150,11 @@ window.__mockSB={rpc:async(fn,a)=>{const M=__W;if(fn==='world_quote'&&M.qhome)re
   case'world_squadra_info':{const Q=window.__SQ||{compagni:[]};return{data:Object.assign({ok:true,forza:4,grado:11,cibo:12,cfg:{letti:4,cibo_giorno:1},andati:[],porta:0,case:[{bid:'home',vera:true,letti:4,dormono:Q.compagni.filter(c=>c.bid==='home').length,difesa:8}]},Q),error:null};}
   case'world_squadra_porta':window.__SQP=a;return{data:{ok:true,porta:a.p_n,liberi:3,forza:4},error:null};
   case'world_squadra_sposta':window.__SQM=a;return{data:{ok:true,msg:'🛏️ Spostato'},error:null};
+  case'world_squadra_recluta':(window.__SQR=window.__SQR||[]).push(a);return{data:{ok:true,id:99,nome:'Nuovo',spec:a.p_spec,bid:a.p_bid,msg:'🧑‍🤝‍🧑 entra nella tua squadra'},error:null};
+  case'world_squadra_rifiuta':(window.__SQR=window.__SQR||[]).push({rifiuta:a.p_offerta});return{data:{ok:true},error:null};
+  case'world_squadra_specializza':(window.__SQS=window.__SQS||[]).push(a);return{data:{ok:true,spec:a.p_spec},error:null};
+  case'world_squadra_tieni':window.__SQT=a;return{data:{ok:true,persi:[],msg:'🛏️ Ora ogni compagno ha un letto'},error:null};
+  case'world_squadra_cura':(window.__SQC=window.__SQC||[]).push(a);return{data:{ok:true,msg:'🩹 curato'},error:null};
   case'world_unita_osm':(window.__CXO=window.__CXO||[]).push(a);return{data:{ok:true,base:a.p_bid,n:a.p_n,membri:(a.p_membri||[]).length+1},error:null};
   case'world_unita_set':{const U=window.__CXU=window.__CXU||{n:3,fonte:'mappa',abitanti:1,comprati:1,condo:true};if(a.p_n==null)return{data:Object.assign({ok:true,base:'home'},U),error:null};U.n=a.p_n;U.fonte='abitante';return{data:{ok:true,n:a.p_n,msg:'🏘️ Segnato'},error:null};}
   case'world_condo_segnala':window.__SEGN=a;return{data:{ok:true,msg:'🏢 Fatto'},error:null};
