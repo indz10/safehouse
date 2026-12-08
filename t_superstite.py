@@ -17,7 +17,7 @@ async def route(r):
     return await t_terr.route(r)
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch();pg=await (await b.new_context(**p.devices['iPhone 13'])).new_page();E=[];pg.on('pageerror',lambda e:E.append(str(e)[:200]))
+        b=await p.chromium.launch();pg=await (await b.new_context(**p.devices['iPhone 13'])).new_page();pg.on('dialog',lambda d:asyncio.ensure_future(d.accept()));E=[];pg.on('pageerror',lambda e:E.append(str(e)[:200]))
         await pg.route('**/*',route);await pg.add_init_script(path=D+'/sb_mock.js');await pg.add_init_script(path=D+'/ml_stub.js');await pg.add_init_script('window.__noHello=1')
         await pg.goto('file://'+D+'/app.html');await pg.wait_for_timeout(800)
         await pg.evaluate("async()=>{SB=__mockSB;localStorage.setItem('zsh_kit_me','1');S.user={id:'me',nick:'ale'};S.pubOk=true;zSyncProfile.asked=1;G.tourAsked=1;G.tourDone=1;G.howSeen=1;"

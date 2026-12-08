@@ -99,6 +99,6 @@ async def main():
         await pg.evaluate("()=>closeSheet()");await pg.wait_for_timeout(300)
         # Combattente fino a 9
         await pg.evaluate("()=>supSheet('io')");await pg.wait_for_timeout(1200)
-        print('combattente:',await pg.evaluate("()=>{const r=[...document.querySelectorAll('#sheet.open .supab')].find(x=>/Combattente/.test(x.textContent));return r?r.querySelector('.supdots').textContent.length:null}"))
+        print('combattente:',await pg.evaluate("()=>{const r=[...document.querySelectorAll('#sheet.open .supab')].find(x=>/Combattente/.test(x.textContent));return r?r.querySelector('.supliv').textContent:null}"))
         print('ERR',E);await b.close()
 asyncio.run(main())
