@@ -19,6 +19,7 @@ sponsor_request(jsonb) 5b2033e9ba
 sponsor_scadenze() 322b41919e
 sponsors_guard() fb6e27a43c
 w_ab(jsonb, text) 7a666c1ef5
+w_ab_liv(jsonb, text) 72b5634d09
 w_alleanza_chiudi(bigint) 0ee9b2ae49
 w_alleanza_di(uuid) 0a0e12e264
 w_alleati_veri(uuid, uuid) c536c319c9
@@ -56,7 +57,7 @@ w_boss_tipi() aef051a09a
 w_bottino(uuid, integer) d943f8aaa0
 w_cadute_tick() 79f7834bf4
 w_cambio_cfg() a09dd7a954
-w_cambio_comm(uuid) 7027529717
+w_cambio_comm(uuid) 56756a72b6
 w_canon(text, double precision, double precision) 813f59d36f
 w_cantieri_tick() e447d868b7
 w_casa_extra(text, text) 8f7b966fd7
@@ -67,7 +68,7 @@ w_case_letti(uuid) 8d8eb1d0ad
 w_cella(double precision, double precision) 0c5f11f705
 w_cleanup() ce8e6152f0
 w_coinq(uuid, uuid) 3ac6bb79f4
-w_comb_bonus(uuid) e80811b919
+w_comb_bonus(uuid) 0ddde6306a
 w_combat(numeric, numeric, text) a389802577
 w_comp_forza(uuid) 19d90414e3
 w_compagno_nuovo(uuid) 37aa63166b
@@ -92,8 +93,8 @@ w_dist_pt(uuid, double precision, double precision) c3d853156b
 w_dot(uuid) 2eda15dce6
 w_en_add(uuid, integer) bbbd4e4ff9
 w_en_cfg() ff702d2045
-w_en_max(jsonb) 8a3f3d1692
-w_en_ric(jsonb) 14229acc85
+w_en_max(jsonb) ac644e0bac
+w_en_ric(jsonb) ac3c3b69ef
 w_eq(jsonb, text) de48d8f850
 w_esito(numeric) 6ab928a75c
 w_eventi_tick() 87a0592b4f
@@ -116,6 +117,7 @@ w_gioco_cfg() 4e18a79962
 w_gioco_gemme(uuid, integer, text, text, text) eb6900db3b
 w_gioco_oggi(uuid) 975e12d030
 w_grado(integer) 54cc85f814
+w_grado_pieno(integer) 17dc2d484f
 w_grado_xp(integer) 760a3019c4
 w_guardiano(text) 122d259888
 w_home_held(uuid, text) 9c9e12578c
@@ -179,7 +181,10 @@ w_prev_slot(timestamp with time zone) 304fb96aeb
 w_prezzo_molt(text, double precision, double precision) dfc5459c08
 w_price(double precision, double precision) 15fba21ed2
 w_price2(uuid, double precision, double precision) c076f18600
+w_prog_cfg() db44ade40a
+w_prog_tab(text, integer) 2dab31ecf2
 w_prov_scala(jsonb, numeric) ebe2955dc6
+w_punti_liberi(uuid) 7f6695403a
 w_pvp_cfg() a3f8f6b9ba
 w_radius(integer) d64febc04f
 w_raduni_tick() 3d59a06db8
@@ -208,7 +213,7 @@ w_slope(text) 0dcd67cdba
 w_slot_id(timestamp with time zone) 5fd33c951a
 w_slot_t(text) 3048adad4f
 w_sorpresa(text, integer) 22ae0d9ba4
-w_sped_calc(numeric, jsonb, jsonb, boolean) 2ad80807a7
+w_sped_calc(numeric, jsonb, jsonb, boolean) 180e77946a
 w_sped_costo(numeric) ece0057dfc
 w_sped_km(uuid, double precision, double precision) 09e2d3c995
 w_sped_tick() 7608d6b7b3
@@ -225,9 +230,10 @@ w_sup_costo_stat(integer) eb75c051d0
 w_sup_durata(integer) c66d69e3ff
 w_sup_fascia(integer) b634a98195
 w_sup_inviti(uuid) 4b9cce9772
-w_sup_lavori_tick() d383587a7d
-w_sup_lavoro_nuovo(uuid, text, text, integer, integer, jsonb) 0150ed0057
-w_sup_raggio(integer, jsonb) 462872077a
+w_sup_lavori_tick() 891cb9f759
+w_sup_lavoro_nuovo(uuid, text, text, integer, integer, jsonb) f460010301
+w_sup_lavoro_secs(uuid, text, text, integer, integer, jsonb) b7440c9b5c
+w_sup_raggio(integer, jsonb) f3bca44cae
 w_sup_richiesto(integer) 6ce7e5c82c
 w_sup_stats(uuid) 5f1bead73e
 w_target(text, double precision, double precision) d2b39d5099
@@ -466,11 +472,11 @@ world_squadra_info() 907eeda141
 world_squadra_porta(integer) a583b2707f
 world_squadra_sposta(bigint, text) 7d7f0e2f9f
 world_status_extra() b12cc9499a
-world_sup_abilita(text) b0fb01f2e0
+world_sup_abilita(text) 8e32b42478
 world_sup_crea(text, jsonb) 0e048b36af
 world_sup_equip(text) 74fca9ad78
 world_sup_extra() a9fc9d8d31
-world_sup_info() ef7a5e3fd9
+world_sup_info() 2cfd328c0b
 world_sup_potenzia(text) 93fb843419
 world_sup_profilo() f98da7a4c2
 world_sup_serie() a2c797e540

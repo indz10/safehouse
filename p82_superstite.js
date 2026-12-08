@@ -12,8 +12,15 @@
    Si apre da "🎖️" nella barra delle scorte del Mondo, dalla guida 🧭, dal menu ☰ e dalla notifica (?sup=1).
    ========================================================= */
 const SUP={d:null,t:0,tab:'io',P:null,Pk:'',f:'tutti',h:0,busy:false,mk:[],mkSig:'',mkMap:null};
-const SUP_AB=[['esploratore','🧭','Esploratore','+1 km di raggio e +10% di bottino nelle spedizioni'],['resistenza','💪','Resistenza','+1 🔋 di energia massima e ricarica 10 minuti più veloce'],
-  ['combattente','🔪','Combattente','+5% di attacco e difesa negli attacchi tra superstiti (fino a +45% al livello 9) e −4% di rischio in spedizione'],['cercatore','🔍','Cercatore','+3% di trovare un tesoro (🧱) in spedizione'],['mercante','🤝','Mercante','+1 🧱 ogni 10 🧱 scambiati al Mercato']];
+const SUP_AB=[['esploratore','🧭','Esploratore','più bottino e più raggio nelle spedizioni, e un compagno Esploratore in più per livello'],['resistenza','💪','Resistenza','più 🔋 energia massima e ricarica più veloce'],
+  ['combattente','🔪','Combattente','più attacco e difesa negli attacchi tra superstiti (e meno rischio in spedizione fino al livello 9)'],['cercatore','🔍','Cercatore','più probabilità di trovare un tesoro (🧱) in spedizione'],['mercante','🤝','Mercante','commissione più bassa nel 🔄 Cambio della Bottega']];
+/* SET-02a (migrazione 073): livelli 0–20 e benefici dalle tabelle del server (world_sup_info → prog); senza la 073 restano quelli di prima */
+const supProg=()=>(SUP.d&&SUP.d.prog)||null;
+function supTab(k,l){const P=supProg();if(!P||!P[k])return null;const A=P[k];return +A[Math.min(A.length-1,Math.max(0,l))];}
+function supAbVal(k,l){if(k==='esploratore')return`bottino +${supTab('esp_bottino',l)}% · raggio +${supTab('esp_km',l)} km · ${supTab('esp_reclut',l)} esploratori`;
+  if(k==='resistenza')return`🔋 ${supTab('res_energia',l)} · 1 ogni ${supTab('res_ric_min',l)} min`;if(k==='combattente')return`+${supTab('comb_pct',l)}% attacco e difesa`;
+  if(k==='cercatore')return`tesori ${supTab('cerc_pct',l)}%`;return`commissione ${supTab('merc_comm',l)}%`;}
+function supDur(s){s=+s||0;return s>=86400?Math.round(s/3600)+' ore':s>=3600?Math.round(s/3600*10)/10+' ore':s>=120?Math.round(s/60)+' min':s+' s';}
 const SUP_EQ=[['zaino','🎒','Zaino','porta 15 provviste in più (senza zaino: 25)'],['torcia','🔦','Torcia','di notte (dalle 20 alle 7) niente rischio in più, e +2% di tesoro'],
   ['arma','🪓','Arma','−5% di rischio in spedizione'],['radio','📻','Radio','una spedizione in più nello stesso momento']];
 const SUP_K={cibo:['🥫','Cibo','supermercati, alimentari, panifici, mercati'],legno:['🪵','Legno','ferramenta, fai da te, vivai, parchi'],carb:['⛽','Carburante','distributori'],
@@ -32,14 +39,15 @@ function supAdesso(){const d=SUP.d;if(!d)return null;const r=supReady();
   return{ic:'😴',t:`Si sta riposando: +🔋1 fra ${supLeft(Date.now()+d.prossima_s*1000)}`,b:'❓ Come si cresce',go:'come'};}
 function supStato(){const d=SUP.d;if(!d)return{l:'Tu',c:''};const r=supReady();if(r)return{l:'✅ Tornato',c:'ok'};const v=supVia();if(v.length)return{l:'🎒 '+supLeft(v[0].end_at).replace(' min','′'),c:'via'};
   if(!d.serie_oggi||d.punti)return{l:'❗ Novità',c:'ok'};return{l:'🔋 '+d.energia+' energia',c:''};}
-const supAbMax=k=>k==='combattente'?9:5;
+const supAbMax=k=>(supProg()&&+supProg().abil_max)||(k==='combattente'?9:5);
 const supAb=(k)=>Math.min(supAbMax(k),Math.max(0,+((SUP.d&&SUP.d.abil||{})[k])||0));
 const supEq=(k)=>Math.min(3,Math.max(0,+((SUP.d&&SUP.d.equip||{})[k])||0));
 /* stessa formula del server (w_sped_calc): serve solo a mostrare durata, rischio e bottino prima di partire */
-function supCalc(km){const ab=supAb,eq=supEq,notte=!!(SUP.d&&SUP.d.notte);
+function supCalc(km){const ab=supAb,eq=supEq,notte=!!(SUP.d&&SUP.d.notte),P=supProg();
   return{min:Math.min(180,Math.round(10+14*km)),energia:Math.min(3,1+Math.floor(km/2.5)),
-    rischio:Math.min(60,Math.max(3,Math.round(10+4*km-4*ab('combattente')-5*eq('arma')+(notte&&eq('torcia')===0?10:0)))),
-    bottino:Math.min(25+15*eq('zaino'),Math.round((10+6*km)*(1+0.1*ab('esploratore')))),xp:10+Math.round(6*km),tesoro:5+3*ab('cercatore')+2*eq('torcia')};}
+    rischio:Math.min(60,Math.max(3,Math.round(10+4*km-4*Math.min(9,ab('combattente'))-5*eq('arma')+(notte&&eq('torcia')===0?10:0)))),
+    bottino:P?Math.round(Math.min(25+15*eq('zaino'),Math.round(10+6*km))*(1+supTab('esp_bottino',ab('esploratore'))/100)):Math.min(25+15*eq('zaino'),Math.round((10+6*km)*(1+0.1*ab('esploratore')))),
+    xp:10+Math.round(6*km),tesoro:P?supTab('cerc_pct',ab('cercatore'))+2*eq('torcia'):5+3*ab('cercatore')+2*eq('torcia')};}
 function supLoot(kind,b){if(kind==='sponsor')return`🪵 ~${Math.floor(b*3/8)} 🥫 ~${Math.floor(b*3/8)} ⛽ ~${Math.floor(b/4)}`;return kind==='cibo'?`🥫 ~${b}`:kind==='legno'?`🪵 ~${b}`:kind==='carb'?`⛽ ~${Math.round(b*0.6)}`:kind==='farmaco'?`🔋 +2 · 🥫 ~${Math.floor(b/2)}`:`🪵 🥫 ⛽ ~${Math.floor(b/3)}`;}
 const supReady=()=>((SUP.d&&SUP.d.spedizioni)||[]).filter(x=>x.stato==='via'&&new Date(x.end_at)<=Date.now()).length;
 const supVia=()=>((SUP.d&&SUP.d.spedizioni)||[]).filter(x=>x.stato==='via');
@@ -63,8 +71,8 @@ async function supSheet(tab){if(!S.user){toast('Accedi per far crescere il tuo s
   supIoPaint(box);}
 function supIoPaint(box){const d=SUP.d;const pc=d.xp_a>d.xp_da?Math.round((d.xp-d.xp_da)/(d.xp_a-d.xp_da)*100):100;const g=((Math.max(1,d.serie)-1)%7)+1;
   const rk=supRank(d.grado),nx=supNextRank(d.grado),ad=supAdesso();const eq=SUP_EQ.filter(([k])=>supEq(k)).map(x=>x[1]).join('');
-  box.innerHTML=`<div class="supcard"><div class="supav">${rk[1]}${eq?`<i>${eq}</i>`:''}</div><div class="supinfo"><b>@${esc((S.user&&S.user.nick)||'tu')} · ${rk[2]}</b><small>🎖️ Grado ${d.grado} · ${rk[3]}</small>
-      <div class="vbar supxp"><span style="width:${Math.min(100,Math.max(3,pc))}%"></span></div><small>⭐ ${wNum(d.xp)} · al grado ${d.grado+1} mancano ⭐ ${wNum(Math.max(0,d.xp_a-d.xp))}${nx?` · al grado ${nx[0]} diventi ${nx[1]} ${nx[2]}`:''}</small></div></div>
+  box.innerHTML=`<div class="supcard"><div class="supav">${rk[1]}${eq?`<i>${eq}</i>`:''}</div><div class="supinfo"><b>@${esc((S.user&&S.user.nick)||'tu')} · ${rk[2]}</b><small>🎖️ Grado ${d.grado}${d.grado_max?`/${d.grado_max}`:''} · ${rk[3]}</small>
+      <div class="vbar supxp"><span style="width:${Math.min(100,Math.max(3,pc))}%"></span></div><small>⭐ ${wNum(d.xp)}${d.xp_a==null?' · grado massimo raggiunto':` · al grado ${d.grado+1} mancano ⭐ ${wNum(Math.max(0,d.xp_a-d.xp))}`}${nx?` · al grado ${nx[0]} diventi ${nx[1]} ${nx[2]}`:''}</small>${d.grado_benefici&&d.grado>d.grado_benefici?`<small class="supgb">Oltre il grado ${d.grado_benefici} ogni grado dà solo un punto abilità (statistiche, raggio e premi restano quelli del ${d.grado_benefici})</small>`:''}</div></div>
     ${ad?`<div class="supnow"><span>${ad.ic}</span><div><small>ADESSO</small><b>${ad.t}</b></div><button class="btn" data-spnow="${ad.go}">${ad.b}</button></div>`:''}
     <p class="muted" style="font-size:12.5px;margin:0 0 8px">Questo sei tu. Più ti muovi nel mondo (spedizioni, orde, aiuti, ogni giorno), più cresci: sali di grado, vai più lontano e porti a casa più provviste.</p>
     <div class="supen"><b>🔋 Energia ${d.energia}/${d.energia_max}</b><small>È la forza del tuo superstite: ogni spedizione, caccia, evento o partita ne usa 1 (le spedizioni lontane 2–3).</small><small>${d.energia>=d.energia_max?'Piena: usala per una spedizione, altrimenti si spreca la ricarica':`+1 fra ${supLeft(Date.now()+d.prossima_s*1000)} · si ricarica da sola, 1 ogni ${Math.round(d.ricarica_min/60*10)/10} ore`}</small>
@@ -74,8 +82,8 @@ function supIoPaint(box){const d=SUP.d;const pc=d.xp_a>d.xp_da?Math.round((d.xp-
     ${d.serie_oggi?'<p class="muted" style="font-size:12.5px">Premio di oggi preso: torna domani per non perdere la serie.</p>':'<button class="btn wide" data-spserie>📅 Ritira il premio di oggi</button>'}
     ${supVia().length||supReady()?`<button class="btn wide alt" data-spt2="sped">🎒 ${supReady()?`${supReady()} spedizioni tornate: raccogli`:`${supVia().length} in spedizione`}</button>`:`<button class="btn wide alt" data-spt2="sped">🎒 Manda il superstite in spedizione</button>`}
     <h4 class="hh">🧠 Abilità ${d.punti?`<span class="supdot">${d.punti} ${d.punti===1?'punto libero':'punti liberi'}</span>`:''}</h4>
-    <p class="muted" style="font-size:12.5px;margin:0 0 6px">A ogni grado guadagni un punto: mettilo dove ti serve (massimo 5 per abilità, 9 per 🔪 Combattente).</p>
-    ${SUP_AB.map(([k,ic,n,ds])=>{const a=supAb(k);return`<div class="supab"><span>${ic}</span><div><b>${n} <i class="supdots">${'●'.repeat(a)}${'○'.repeat(supAbMax(k)-a)}</i></b><small>${ds}</small></div><button class="btn small" data-spab="${k}" ${!d.punti||a>=supAbMax(k)?'disabled':''}>+1</button></div>`;}).join('')}
+    <p class="muted" style="font-size:12.5px;margin:0 0 6px">A ogni grado guadagni un punto: mettilo dove ti serve (fino al livello ${supAbMax('esploratore')} per abilità). <b>Il punto è definitivo</b>: non si sposta e non si azzera.</p>
+    ${SUP_AB.map(([k,ic,n,ds])=>{const a=supAb(k),mx=supAbMax(k),P=supProg();return`<div class="supab"><span>${ic}</span><div><b>${n} <i class="supliv">${a}/${mx}</i></b><div class="vbar supabbar"><span style="width:${Math.round(a/mx*100)}%"></span></div><small>${P?`${supAbVal(k,a)}${a<mx?` → <b>${supAbVal(k,a+1)}</b>`:''}`:ds}</small>${P&&a<mx?`<small>Prossimo livello: ⏳ ${supDur(P.abil_secs[a])} · 🪵 ${P.abil_legno[a]}</small>`:''}</div><button class="btn small" data-spab="${k}" ${!d.punti||a>=mx?'disabled':''}>+1</button></div>`;}).join('')}
     <h4 class="hh">📣 Fatti conoscere</h4>
     <p class="muted" style="font-size:12.5px;margin:0 0 6px">La prima condivisione del giorno: ⭐ +20 e 🔋 +1. Ogni amico che crea l’account col tuo link: ⭐ +50, 🔋 +2 e scorte; quando valuta la casa ⭐ +150 e 🧱 150.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-spshare>📣 Condividi sui social${d.share_oggi?'':' · ⭐ +20'}</button><button class="btn ghost small" data-spinv>📨 Invita un amico</button></div>`;
@@ -84,7 +92,8 @@ function supIoPaint(box){const d=SUP.d;const pc=d.xp_a>d.xp_da?Math.round((d.xp-
     if(g==='abil'){const a=box.querySelector('.supab');if(a)a.scrollIntoView({behavior:'smooth',block:'center'});return;}supSheet(g);};
   const se=box.querySelector('[data-spserie]');if(se)se.onclick=async()=>{se.disabled=true;try{const{data,error}=await SB.rpc('world_sup_serie');if(error)throw error;
       if(data.ok){toast(`📅 Giorno ${data.giorno}: 🪵 +${data.legno} 🥫 +${data.cibo} ⛽ +${data.carb} ⭐ +${data.xp} 🔋 +${data.energia}${data.mattoni?' 🧱 +'+data.mattoni:''}`);RES.t=0;try{resLoad(true);}catch(e){}}else toast(data.msg);}catch(e){toast('Non riuscito');}supSheet('io');};
-  box.querySelectorAll('[data-spab]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const{data,error}=await SB.rpc('world_sup_abilita',{p_k:b.dataset.spab});if(error)throw error;toast(data.ok?'🧠 '+data.msg:data.msg);}catch(e){toast('Non riuscito');}supSheet('io');});}
+  box.querySelectorAll('[data-spab]').forEach(b=>b.onclick=async()=>{const k=b.dataset.spab,a=supAb(k),P=supProg(),A=SUP_AB.find(x=>x[0]===k);
+    if(!confirm(`${A?A[2]:k} al livello ${a+1}?${P?`\n⏳ ${supDur(P.abil_secs[a])} · 🪵 ${P.abil_legno[a]}`:''}\n\nIl punto è definitivo: non potrai spostarlo né azzerarlo.`))return;b.disabled=true;try{const{data,error}=await SB.rpc('world_sup_abilita',{p_k:b.dataset.spab});if(error)throw error;toast(data.ok?'🧠 '+data.msg:data.msg);}catch(e){toast('Non riuscito');}supSheet('io');});}
 function supBindCommon(box){box.querySelectorAll('[data-spt2]').forEach(b=>b.onclick=()=>supSheet(b.dataset.spt2));
   const sh=box.querySelector('[data-spshare]');if(sh)sh.onclick=()=>{window.SHEET_BACK={t:'‹ Il tuo superstite',fn:()=>supSheet('io')};shareSheet();};
   const iv=box.querySelector('[data-spinv]');if(iv)iv.onclick=()=>{window.SHEET_BACK={t:'‹ Il tuo superstite',fn:()=>supSheet('io')};inviteSheet();};}
@@ -193,9 +202,9 @@ function supComeHTML(){return`<div class="supcome">
   <p><b>Il tuo superstite cresce con te.</b> Più giochi, più sale di grado, più provviste porta a casa, e puoi giocare quando vuoi, non solo per l’orda.</p>
   <h4 class="hh">🎖️ Grado ed esperienza ⭐</h4><p>Ogni premio in 🧱 Mattoni ti dà anche esperienza (⭐ 1 ogni 🧱 4): orde rette, affitti, rinforzi, presidi. In più: spedizioni, serie di giorni, condivisione e amici invitati. Grado 2 a ⭐ 50, grado 3 a ⭐ 200, grado 4 a ⭐ 450, grado 5 a ⭐ 800…</p>
   <h4 class="hh">🔋 Energia</h4><p>Hai 10 cariche (di più con 💪 Resistenza). Ogni spedizione ne usa da 1 a 3 secondo la distanza. Si ricaricano da sole, una ogni 2 ore: chi entra più spesso le usa tutte e cresce di più.</p>
-  <h4 class="hh">🎒 Spedizioni nei posti veri</h4><p>Scegli un posto vero vicino a una tua casa: 🛒 supermercati e alimentari danno 🥫 cibo; 🔧 ferramenta, vivai e parchi 🪵 legno; ⛽ distributori carburante; 💊 farmacie energia; scuole, poste e municipio un po’ di tutto. Più è lontano, più dura, più rende e più è rischioso. Il raggio parte da 3 km e cresce di 1 km a ogni grado (fino a 30 km); parti dalla casa che scegli, anche se è lontana (per esempio in un’altra città o all’estero). Le ⭐ attività sponsor sono mete speciali: bottino più ricco di tutto e ⭐ +5. Se gli zombie lo inseguono torna con metà bottino. A volte trova un 💰 tesoro in Mattoni. Ogni posto si può rifare dopo 12 ore. Quando torna arriva la notifica.</p>
+  <h4 class="hh">🎒 Spedizioni nei posti veri</h4><p>Scegli un posto vero vicino a una tua casa: 🛒 supermercati e alimentari danno 🥫 cibo; 🔧 ferramenta, vivai e parchi 🪵 legno; ⛽ distributori carburante; 💊 farmacie energia; scuole, poste e municipio un po’ di tutto. Più è lontano, più dura, più rende e più è rischioso. Il raggio parte da 3 km e cresce di 1 km a ogni grado (fino a 30 km, più i km di 🧭 Esploratore); parti dalla casa che scegli, anche se è lontana (per esempio in un’altra città o all’estero). Le ⭐ attività sponsor sono mete speciali: bottino più ricco di tutto e ⭐ +5. Se gli zombie lo inseguono torna con metà bottino. A volte trova un 💰 tesoro in Mattoni. Ogni posto si può rifare dopo 12 ore. Quando torna arriva la notifica.</p>
   <h4 class="hh">🔫 Caccia nella Lente</h4><p>Apri 📷 Lente e tocca 🔫 Caccia (🔋 1): arrivano 3–6 zombie da direzioni diverse, girati e toccali prima che ti raggiungano. Ognuno: ⭐ 5 e una scorta; presi tutti ⭐ 10 in più. Max 10 al giorno.</p>
-  <h4 class="hh">🧠 Abilità</h4><p>Un punto a ogni grado: ${SUP_AB.map(a=>`${a[1]} <b>${a[2]}</b> ${a[3]}`).join('; ')}.</p>
+  <h4 class="hh">🧠 Abilità</h4><p>Un punto a ogni grado, fino al grado 101 (100 punti: tutte e cinque le abilità al livello 20). Il punto è definitivo: scegli con calma. ${SUP_AB.map(a=>`${a[1]} <b>${a[2]}</b>: ${a[3]}`).join('; ')}. Ogni livello richiede tempo e 🪵 legno (dal livello 1: 90 secondi e 🪵 10, fino al livello 20: 12 giorni e 🪵 800); al massimo 2 sviluppi insieme, si possono finire subito con 💎. Oltre il grado 50 statistiche, raggio e premi non crescono più: ogni grado dà solo un punto abilità.</p>
   <h4 class="hh">🛠️ Attrezzi</h4><p>${SUP_EQ.map(a=>`${a[1]} <b>${a[2]}</b>: ${a[3]}`).join('; ')}. Livello n: 🪵 30×n e 🧱 50×n.</p>
   <h4 class="hh">📅 Serie di giorni</h4><p>Entra e ritira il premio ogni giorno: cresce per 7 giorni (il 7° dà 🧱 50 e 🔋 +3), poi ricomincia. Se salti un giorno si riparte da 1.</p>
   <h4 class="hh">Dove vanno le provviste?</h4><p>🥫 serve per gli assalti, 🪵 per le assi e gli attrezzi, ⛽ per viaggiare in moto o in auto verso alleati e rivali. Quelle in più si scambiano al 🔄 Mercato. Massimo 400 al giorno per risorsa.</p>
