@@ -368,6 +368,7 @@ begin
           'end_at', (select z.end_at from public.world_spedizioni z where z.user_id = me and z.stato = 'via' and z.unita = 'io' limit 1)) as u
         union all
         select 1, c.id, json_build_object('tipo', 'compagno', 'id', c.id, 'nome', c.nome, 'bid', c.bid, 'salute', round(c.salute, 1),
+          'vera', exists (select 1 from public.world_homes h where h.user_id = me and h.building_id = c.bid and h.status in ('home','pending')),
           'cura', ceil((kq->>'salute_max')::numeric - c.salute)::int * (kq->>'cura_cibo')::int,
           'stato', case when c.sped_id is not null then 'in_sped' when c.attacco_id is not null or c.sfollato then 'fuori'
                         when c.bid is null then 'senza_letto' when c.salute < (kq->>'esploratore_salute_partenza')::numeric then 'ferito' else 'libero' end,

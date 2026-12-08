@@ -493,7 +493,7 @@ world_sup_abilita(text) 8e32b42478
 world_sup_crea(text, jsonb) 0e048b36af
 world_sup_equip(text) 74fca9ad78
 world_sup_extra() a9fc9d8d31
-world_sup_info() 2f0fcfa7cc
+world_sup_info() 171649bae2
 world_sup_potenzia(text) 93fb843419
 world_sup_profilo() f98da7a4c2
 world_sup_serie() a2c797e540
