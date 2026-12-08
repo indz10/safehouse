@@ -350,6 +350,15 @@ CREATE FUNCTION public.w_ab(p_abil jsonb, p_k text) RETURNS integer
   select least(case when p_k = 'combattente' then 9 else 5 end, greatest(0, coalesce((p_abil->>p_k)::int, 0))); $$;
 
 --
+-- Name: w_ab_liv(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_ab_liv(p_abil jsonb, p_k text) RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select least((public.w_prog_cfg()->>'abil_max')::int, greatest(0, coalesce((p_abil->>p_k)::int, 0))); $$;
+
+--
 -- Name: w_alleanza_chiudi(bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1192,9 +1201,7 @@ CREATE FUNCTION public.w_cambio_comm(p_user uuid) RETURNS integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select greatest((c->>'comm_min')::int, (c->>'comm')::int - (c->>'comm_mercante')::int
-    * public.w_ab(coalesce((select abil from public.world_superstite where user_id = p_user), '{}'::jsonb), 'mercante'))
-  from (select public.w_cambio_cfg() c) x; $$;
+  select public.w_prog_tab('merc_comm', public.w_ab_liv(coalesce((select abil from public.world_superstite where user_id = p_user), '{}'::jsonb), 'mercante'))::int; $$;
 
 --
 -- Name: w_canon(text, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
@@ -1360,7 +1367,7 @@ CREATE FUNCTION public.w_comb_bonus(p_user uuid) RETURNS numeric
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select (public.w_pvp_cfg()->>'comb_pct')::numeric * coalesce((select public.w_ab(s.abil, 'combattente') from public.world_superstite s where s.user_id = p_user), 0); $$;
+  select public.w_prog_tab('comb_pct', coalesce((select public.w_ab_liv(s.abil, 'combattente') from public.world_superstite s where s.user_id = p_user), 0)) / 100.0; $$;
 
 --
 -- Name: w_combat(numeric, numeric, text); Type: FUNCTION; Schema: public; Owner: -
@@ -1709,7 +1716,7 @@ CREATE FUNCTION public.w_en_cfg() RETURNS jsonb
 CREATE FUNCTION public.w_en_max(p_abil jsonb) RETURNS integer
     LANGUAGE sql IMMUTABLE
     AS $$
-  select 10 + public.w_ab(p_abil, 'resistenza'); $$;
+  select public.w_prog_tab('res_energia', public.w_ab_liv(p_abil, 'resistenza'))::int; $$;
 
 --
 -- Name: w_en_ric(jsonb); Type: FUNCTION; Schema: public; Owner: -
@@ -1718,7 +1725,7 @@ CREATE FUNCTION public.w_en_max(p_abil jsonb) RETURNS integer
 CREATE FUNCTION public.w_en_ric(p_abil jsonb) RETURNS integer
     LANGUAGE sql IMMUTABLE
     AS $$
-  select 120 - 10 * public.w_ab(p_abil, 'resistenza'); $$;
+  select greatest((public.w_prog_cfg()->>'ric_min_minimo')::int, public.w_prog_tab('res_ric_min', public.w_ab_liv(p_abil, 'resistenza'))::int); $$;
 
 --
 -- Name: w_eq(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
@@ -2168,6 +2175,16 @@ CREATE FUNCTION public.w_grado(p_xp integer) RETURNS integer
     LANGUAGE sql IMMUTABLE
     AS $$
   select least(50, 1 + floor(sqrt(greatest(coalesce(p_xp,0),0) / 50.0))::int); $$;
+
+--
+-- Name: w_grado_pieno(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_grado_pieno(p_xp integer) RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select least((public.w_prog_cfg()->>'grado_max')::int,
+               1 + floor(sqrt(greatest(coalesce(p_xp, 0), 0) / (public.w_prog_cfg()->>'xp_coeff')::numeric))::int); $$;
 
 --
 -- Name: w_grado_xp(integer); Type: FUNCTION; Schema: public; Owner: -
@@ -3064,6 +3081,41 @@ CREATE FUNCTION public.w_price2(p_user uuid, p_lat double precision, p_lon doubl
 $$;
 
 --
+-- Name: w_prog_cfg(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_prog_cfg() RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select jsonb_build_object(
+    'abil_max', 20, 'grado_max', 101, 'grado_benefici', 50, 'xp_coeff', 50, 'max_lavori', 2,
+    'formule_vecchie_max', jsonb_build_object('combattente', 9, 'altre', 5),
+    -- livello da raggiungere 1…20: secondi e 🪵 legno
+    'abil_secs', jsonb_build_array(90, 600, 1800, 7200, 21600, 43200, 72000, 86400, 129600, 172800,
+                                    216000, 259200, 345600, 432000, 518400, 604800, 691200, 777600, 864000, 1036800),
+    'abil_legno', jsonb_build_array(10, 20, 30, 40, 50, 70, 90, 120, 150, 180, 220, 260, 300, 350, 400, 460, 520, 600, 700, 800),
+    -- benefici per livello 0…20
+    'esp_bottino', jsonb_build_array(0, 10, 20, 30, 40, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80),
+    'esp_km', jsonb_build_array(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20),
+    'esp_reclut', jsonb_build_array(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20),
+    'res_energia', jsonb_build_array(10, 11, 12, 13, 14, 15, 15, 15, 16, 16, 16, 16, 17, 17, 18, 18, 18, 19, 19, 20, 20),
+    'res_ric_min', jsonb_build_array(120, 110, 100, 90, 80, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50, 48, 46, 44, 42, 40),
+    'comb_pct', jsonb_build_array(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56),
+    'cerc_pct', jsonb_build_array(5, 8, 11, 14, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35),
+    'merc_comm', jsonb_build_array(30, 26, 22, 18, 14, 10, 10, 9, 9, 9, 8, 8, 8, 7, 7, 7, 6, 6, 6, 5, 5),
+    'raggio_base', 3, 'raggio_tetto', 30,
+    'ric_min_minimo', 1); $$;
+
+--
+-- Name: w_prog_tab(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_prog_tab(p_k text, p_liv integer) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select (c->p_k->>least(jsonb_array_length(c->p_k) - 1, greatest(0, coalesce(p_liv, 0))))::numeric from (select public.w_prog_cfg() c) x; $$;
+
+--
 -- Name: w_prov_scala(jsonb, numeric); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3072,6 +3124,19 @@ CREATE FUNCTION public.w_prov_scala(p jsonb, m numeric) RETURNS jsonb
     AS $$
   select jsonb_build_object('cibo', round(coalesce((p->>'cibo')::int, 0) * m)::int, 'legno', round(coalesce((p->>'legno')::int, 0) * m)::int,
                             'carb', round(coalesce((p->>'carb')::int, 0) * m)::int); $$;
+
+--
+-- Name: w_punti_liberi(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_punti_liberi(p_user uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select greatest(0, (public.w_grado_pieno(s.xp) - 1)
+    - (select coalesce(sum(public.w_ab_liv(s.abil, k)), 0) from unnest(array['esploratore','resistenza','combattente','cercatore','mercante']) k)
+    - (select count(*) from public.world_sup_lavori l where l.user_id = p_user and l.tipo = 'abil' and l.stato = 'lavori'))::int
+  from public.world_superstite s where s.user_id = p_user; $$;
 
 --
 -- Name: w_pvp_cfg(); Type: FUNCTION; Schema: public; Owner: -
@@ -3604,9 +3669,10 @@ CREATE FUNCTION public.w_sped_calc(p_km numeric, p_abil jsonb, p_equip jsonb, p_
     'energia', least(3, 1 + floor(p_km / 2.5))::int,
     'rischio', least(60, greatest(3, round(10 + 4 * p_km - 4 * public.w_ab(p_abil,'combattente') - 5 * public.w_eq(p_equip,'arma')
                  + case when p_notte and public.w_eq(p_equip,'torcia') = 0 then 10 else 0 end)))::int,
-    'bottino', least(25 + 15 * public.w_eq(p_equip,'zaino'), round((10 + 6 * p_km) * (1 + 0.1 * public.w_ab(p_abil,'esploratore'))))::int,
+    'bottino', round(least(25 + 15 * public.w_eq(p_equip,'zaino'), round(10 + 6 * p_km))
+                     * (1 + public.w_prog_tab('esp_bottino', public.w_ab_liv(p_abil,'esploratore')) / 100.0))::int,
     'xp', (10 + round(6 * p_km))::int,
-    'tesoro', (5 + 3 * public.w_ab(p_abil,'cercatore') + 2 * public.w_eq(p_equip,'torcia'))::int); $$;
+    'tesoro', (public.w_prog_tab('cerc_pct', public.w_ab_liv(p_abil,'cercatore')) + 2 * public.w_eq(p_equip,'torcia'))::int); $$;
 
 --
 -- Name: w_sped_costo(numeric); Type: FUNCTION; Schema: public; Owner: -
@@ -3909,7 +3975,7 @@ begin
     if l.tipo = 'stat' then
       update public.world_superstite set stat = jsonb_set(stat, array[l.chiave], to_jsonb(greatest(coalesce((stat->>l.chiave)::int, 0), l.grado))) where user_id = l.user_id;
     elsif l.tipo = 'abil' then
-      update public.world_superstite set abil = jsonb_set(abil, array[l.chiave], to_jsonb(greatest(public.w_ab(abil, l.chiave), l.grado))) where user_id = l.user_id;
+      update public.world_superstite set abil = jsonb_set(abil, array[l.chiave], to_jsonb(least((public.w_prog_cfg()->>'abil_max')::int, greatest(public.w_ab_liv(abil, l.chiave), l.grado)))) where user_id = l.user_id;
     else
       update public.world_superstite set equip = jsonb_set(equip, array[l.chiave], to_jsonb(greatest(public.w_eq(equip, l.chiave), l.grado))) where user_id = l.user_id;
     end if;
@@ -3925,12 +3991,22 @@ end $$;
 --
 
 CREATE FUNCTION public.w_sup_lavoro_nuovo(p_user uuid, p_tipo text, p_chiave text, p_grado integer, p_fascia integer, p_costo jsonb) RETURNS json
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select public.w_sup_lavoro_secs(p_user, p_tipo, p_chiave, p_grado, public.w_sup_durata(p_fascia), p_costo); $$;
+
+--
+-- Name: w_sup_lavoro_secs(uuid, text, text, integer, integer, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_sup_lavoro_secs(p_user uuid, p_tipo text, p_chiave text, p_grado integer, p_secs integer, p_costo jsonb) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare x public.world_sup_lavori; mins int; l int := coalesce((p_costo->>'legno')::int, 0); m int := coalesce((p_costo->>'mattoni')::int, 0);
 begin
-  if (select count(*) from public.world_sup_lavori where user_id = p_user and stato = 'lavori') >= (public.w_sup_cfg()->>'max_lavori')::int then
+  if (select count(*) from public.world_sup_lavori where user_id = p_user and stato = 'lavori') >= (public.w_prog_cfg()->>'max_lavori')::int then
     return json_build_object('ok', false, 'msg', 'Hai già 2 sviluppi in corso: aspetta o completali con 💎'); end if;
   if exists (select 1 from public.world_sup_lavori where user_id = p_user and tipo = p_tipo and chiave = p_chiave and stato = 'lavori') then
     return json_build_object('ok', false, 'msg', 'Questo sviluppo è già in corso'); end if;
@@ -3938,10 +4014,11 @@ begin
   if not found then return json_build_object('ok', false, 'msg', format('Servono 🪵 %s%s', l, case when m > 0 then ' e 🧱 ' || m else '' end)); end if;
   if m > 0 then insert into public.world_log(user_id, delta, reason, seen) values (p_user, -m, 'Sviluppo del superstite: ' || p_chiave || ' ' || p_grado, true); end if;
   insert into public.world_sup_lavori(user_id, tipo, chiave, grado, fine, costo)
-    values (p_user, p_tipo, p_chiave, p_grado, now() + make_interval(secs => public.w_sup_durata(p_fascia)), p_costo) returning * into x;
+    values (p_user, p_tipo, p_chiave, p_grado, now() + make_interval(secs => p_secs), p_costo) returning * into x;
   mins := ceil(extract(epoch from x.fine - now()) / 60);
   return json_build_object('ok', true, 'id', x.id, 'fine', x.fine,
-    'msg', format('⏳ Sviluppo avviato: pronto fra %s', case when mins >= 60 then (mins / 60) || ' h ' || (mins % 60) || ' min' else greatest(1, mins) || ' min' end));
+    'msg', format('⏳ Sviluppo avviato: pronto fra %s', case when mins >= 1440 then (mins / 1440) || ' g ' || (mins % 1440 / 60) || ' h'
+                                                            when mins >= 60 then (mins / 60) || ' h ' || (mins % 60) || ' min' else greatest(1, mins) || ' min' end));
 exception when unique_violation then return json_build_object('ok', false, 'msg', 'Questo sviluppo è già in corso');
 end $$;
 
@@ -3952,7 +4029,8 @@ end $$;
 CREATE FUNCTION public.w_sup_raggio(p_xp integer, p_abil jsonb) RETURNS numeric
     LANGUAGE sql IMMUTABLE
     AS $$
-  select least(30, 3 + 1 * (public.w_grado(p_xp) - 1) + 1 * public.w_ab(p_abil, 'esploratore'))::numeric; $$;
+  select least((c->>'raggio_tetto')::int + e, (c->>'raggio_base')::int + (public.w_grado(p_xp) - 1) + e)::numeric
+  from (select public.w_prog_cfg() c, public.w_prog_tab('esp_km', public.w_ab_liv(p_abil, 'esploratore'))::int e) x; $$;
 
 --
 -- Name: w_sup_richiesto(integer); Type: FUNCTION; Schema: public; Owner: -
@@ -9787,18 +9865,19 @@ CREATE FUNCTION public.world_sup_abilita(p_k text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare me uuid := auth.uid(); s public.world_superstite; liberi int; a int; mx int; inc int;
+declare me uuid := auth.uid(); s public.world_superstite; a int; mx int := (public.w_prog_cfg()->>'abil_max')::int;
 begin
   if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
   if p_k not in ('esploratore','resistenza','combattente','cercatore','mercante') then return json_build_object('ok', false, 'msg', 'Abilità sconosciuta'); end if;
   perform public.w_sup_lavori_tick();
-  s := public.w_sup(me);
-  inc := (select count(*) from public.world_sup_lavori where user_id = me and tipo = 'abil' and stato = 'lavori');
-  liberi := (public.w_grado(s.xp) - 1) - inc - (select coalesce(sum(public.w_ab(s.abil, k)), 0) from unnest(array['esploratore','resistenza','combattente','cercatore','mercante']) k);
-  a := public.w_ab(s.abil, p_k); mx := case when p_k = 'combattente' then 9 else 5 end;
-  if liberi <= 0 then return json_build_object('ok', false, 'msg', 'Nessun punto libero: sali di grado con l’esperienza'); end if;
+  perform public.w_sup(me);
+  -- la riga resta bloccata fino alla fine: due richieste insieme non possono usare lo stesso punto
+  select * into s from public.world_superstite where user_id = me for update;
+  if public.w_punti_liberi(me) <= 0 then return json_build_object('ok', false, 'msg', 'Nessun punto libero: sali di grado con l’esperienza'); end if;
+  a := public.w_ab_liv(s.abil, p_k);
   if a >= mx then return json_build_object('ok', false, 'msg', format('Questa abilità è già al massimo (%s)', mx)); end if;
-  return public.w_sup_lavoro_nuovo(me, 'abil', p_k, a + 1, (public.w_sup_cfg()->>'abil_fascia')::int * (a + 1), jsonb_build_object('legno', 10 * (a + 1)));
+  return public.w_sup_lavoro_secs(me, 'abil', p_k, a + 1,
+    (public.w_prog_cfg()->'abil_secs'->>a)::int, jsonb_build_object('legno', (public.w_prog_cfg()->'abil_legno'->>a)::int));
 end $$;
 
 --
@@ -9867,18 +9946,21 @@ CREATE FUNCTION public.world_sup_info() RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare me uuid := auth.uid(); s public.world_superstite; inv json; g int; today date := (now() at time zone 'Europe/Rome')::date;
+declare me uuid := auth.uid(); s public.world_superstite; inv json; g int; gb int; c jsonb := public.w_prog_cfg(); today date := (now() at time zone 'Europe/Rome')::date;
 begin
   if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
   perform public.w_wallet(me);
   inv := public.w_sup_inviti(me);
   s := public.w_sup(me);
-  g := public.w_grado(s.xp);
+  g := public.w_grado_pieno(s.xp); gb := public.w_grado(s.xp);
   return json_build_object('ok', true,
-    'xp', s.xp, 'grado', g, 'xp_da', public.w_grado_xp(g), 'xp_a', public.w_grado_xp(g + 1),
-    'punti', greatest(0, (g - 1) - (select coalesce(sum(public.w_ab(s.abil, k)), 0) from unnest(array['esploratore','resistenza','combattente','cercatore','mercante']) k)
-                        - (select count(*) from public.world_sup_lavori l where l.user_id = me and l.tipo = 'abil' and l.stato = 'lavori')),
+    'xp', s.xp, 'grado', g, 'grado_benefici', gb, 'grado_max', (c->>'grado_max')::int,
+    'xp_da', public.w_grado_xp(g), 'xp_a', case when g >= (c->>'grado_max')::int then null else public.w_grado_xp(g + 1) end,
+    'punti', public.w_punti_liberi(me),
     'abil', s.abil, 'equip', s.equip,
+    'prog', jsonb_build_object('abil_max', c->'abil_max', 'abil_secs', c->'abil_secs', 'abil_legno', c->'abil_legno', 'esp_bottino', c->'esp_bottino',
+              'esp_km', c->'esp_km', 'esp_reclut', c->'esp_reclut', 'res_energia', c->'res_energia', 'res_ric_min', c->'res_ric_min',
+              'comb_pct', c->'comb_pct', 'cerc_pct', c->'cerc_pct', 'merc_comm', c->'merc_comm', 'grado_benefici', c->'grado_benefici'),
     'energia', s.energia, 'energia_max', public.w_en_max(s.abil), 'ricarica_min', public.w_en_ric(s.abil),
     'cibo_per_energia', (public.w_en_cfg()->>'cibo_per_energia')::int,
     'prossima_s', case when s.energia >= public.w_en_max(s.abil) then 0
@@ -9890,7 +9972,6 @@ begin
     'share_oggi', coalesce(s.share_day = today, false),
     'inviti', inv,
     'notte', extract(hour from now() at time zone 'Europe/Rome') >= 20 or extract(hour from now() at time zone 'Europe/Rome') < 7,
-    -- 071: prima tutte quelle in viaggio o da raccogliere (stato 'via', mai tagliate), poi le ultime 8 raccolte delle 24 ore
     'spedizioni', (select coalesce(json_agg(json_build_object('id', x.id, 'kind', x.kind, 'nome', x.nome, 'lat', x.lat, 'lon', x.lon, 'km', x.km,
                      'start_at', x.start_at, 'end_at', x.end_at, 'rischio', x.rischio, 'stato', x.stato, 'esito', x.esito) order by x.o, x.end_at desc), '[]'::json)
                    from (select a.*, 0 as o from public.world_spedizioni a where a.user_id = me and a.stato = 'via'
@@ -15468,6 +15549,13 @@ GRANT ALL ON FUNCTION public.sponsor_request(p jsonb) TO authenticated;
 REVOKE ALL ON FUNCTION public.sponsor_scadenze() FROM PUBLIC;
 
 --
+-- Name: FUNCTION w_ab_liv(p_abil jsonb, p_k text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_ab_liv(p_abil jsonb, p_k text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_ab_liv(p_abil jsonb, p_k text) TO service_role;
+
+--
 -- Name: FUNCTION w_alleanza_chiudi(p_id bigint); Type: ACL; Schema: public; Owner: -
 --
 
@@ -15837,6 +15925,13 @@ REVOKE ALL ON FUNCTION public.w_gioco_gemme(p_user uuid, p_n integer, p_motivo t
 REVOKE ALL ON FUNCTION public.w_gioco_oggi(p_user uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION w_grado_pieno(p_xp integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_grado_pieno(p_xp integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_grado_pieno(p_xp integer) TO service_role;
+
+--
 -- Name: FUNCTION w_home_held(p_user uuid, p_slot text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16040,11 +16135,32 @@ REVOKE ALL ON FUNCTION public.w_pres_rendita(p_user uuid, p_kind text, p_record 
 REVOKE ALL ON FUNCTION public.w_pres_tick() FROM PUBLIC;
 
 --
+-- Name: FUNCTION w_prog_cfg(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_prog_cfg() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_prog_cfg() TO service_role;
+
+--
+-- Name: FUNCTION w_prog_tab(p_k text, p_liv integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_prog_tab(p_k text, p_liv integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_prog_tab(p_k text, p_liv integer) TO service_role;
+
+--
 -- Name: FUNCTION w_prov_scala(p jsonb, m numeric); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.w_prov_scala(p jsonb, m numeric) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_prov_scala(p jsonb, m numeric) TO service_role;
+
+--
+-- Name: FUNCTION w_punti_liberi(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_punti_liberi(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_punti_liberi(p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION w_raduni_tick(); Type: ACL; Schema: public; Owner: -
@@ -16218,6 +16334,13 @@ GRANT ALL ON FUNCTION public.w_sup_lavori_tick() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.w_sup_lavoro_nuovo(p_user uuid, p_tipo text, p_chiave text, p_grado integer, p_fascia integer, p_costo jsonb) FROM PUBLIC;
+
+--
+-- Name: FUNCTION w_sup_lavoro_secs(p_user uuid, p_tipo text, p_chiave text, p_grado integer, p_secs integer, p_costo jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_sup_lavoro_secs(p_user uuid, p_tipo text, p_chiave text, p_grado integer, p_secs integer, p_costo jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.w_sup_lavoro_secs(p_user uuid, p_tipo text, p_chiave text, p_grado integer, p_secs integer, p_costo jsonb) TO service_role;
 
 --
 -- Name: FUNCTION w_sup_stats(p_user uuid); Type: ACL; Schema: public; Owner: -
