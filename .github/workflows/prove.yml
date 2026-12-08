@@ -96,3 +96,13 @@ jobs:
         run: |
           bash docs/strumenti/prova_set02b_migrazione.sh /tmp/zshdb | tee /tmp/s2bm.txt
           grep -q "MIGRAZIONE SQUADRA OK" /tmp/s2bm.txt || { echo "::error::prova_set02b_migrazione.sh non passa"; exit 1; }
+      - name: Prove SQL della SET-02c (esplorazioni individuali, Radio, Raccogli)
+        run: |
+          psql -h /tmp/zshdb -p 5499 -U postgres -d zsh -f docs/strumenti/prova_set02c.sql 2>&1 | tee /tmp/s2c.txt | grep -E "FALLITA|ERROR|ESPLORAZIONI" || true
+          grep -q "ESPLORAZIONI OK" /tmp/s2c.txt || { echo "::error::prova_set02c.sql non passa"; exit 1; }
+      - name: Prove SQL della SET-02c con richieste contemporanee
+        run: bash docs/strumenti/prova_set02c_concorrenza.sh /tmp/zshdb
+      - name: Passaggio delle spedizioni di prima e ritorno indietro (SET-02c)
+        run: |
+          bash docs/strumenti/prova_set02c_migrazione.sh /tmp/zshdb | tee /tmp/s2cm.txt
+          grep -q "MIGRAZIONE ESPLORAZIONI OK" /tmp/s2cm.txt || { echo "::error::prova_set02c_migrazione.sh non passa"; exit 1; }
