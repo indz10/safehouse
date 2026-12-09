@@ -78,7 +78,7 @@ Risorse 🪵 Legno, 🥫 Cibo, ⛽ Carburante accanto ai 🧱 Mattoni; le dà so
 - Accesso del giorno: 🧱 20 + 🪵 10 🥫 10 ⛽ 5. Casa vera valutata: 🧱 200 + 🪵 50 🥫 50 ⛽ 30.
 - 🔄 Cambio libero (`world_cambio`, migrazione 053, regole in `w_cambio_cfg`; prima Mercato `world_trade` 20 = 🧱 10, rimasto per le vecchie app). Valori in punti: 💎 300 · 🥫 30 · 🪵 30 · ⛽ 36 · 🧱 20.
   Ricevi = ⌊ quantità × valore(da) × (100 − commissione) / 100 / valore(a) ⌋. Commissione: 0 dalle 💎; tra risorse e mattoni dalla tabella di 🤝 Mercante (30 % al livello 0, 10 % al 5, 5 % al 20).
-  Dalle 💎 max 200 per volta; tra risorse tetto giornaliero di quanto si riceve: 🥫/🪵/⛽ 300 ciascuna, 🧱 senza tetto (migrazione 056) (oltre il tetto si usa solo la quantità che serve). Le 💎 non si ottengono dalle risorse.
+  Per singolo cambio al massimo 💎 200 o 5.000 di una risorsa. **Nessun tetto giornaliero** (MOD-031, migrazione 076; prima 🥫/🪵/⛽ 300 al giorno). Le 💎 non si ottengono dalle risorse. Il 🥫 → 🔋 della Bottega è a parte (`world_energia_compra`, SET-01).
 
 ## Il superstite che cresce (migrazione 020)
 Solo nel server (`w_sped_calc` e dintorni); l'app (`supCalc` in p82) copia la formula solo per mostrare i numeri prima di partire.
