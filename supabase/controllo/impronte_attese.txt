@@ -56,7 +56,7 @@ w_boss_settimana() 17eeaa47c2
 w_boss_tipi() aef051a09a
 w_bottino(uuid, integer) d943f8aaa0
 w_cadute_tick() 79f7834bf4
-w_cambio_cfg() a09dd7a954
+w_cambio_cfg() ce6fc55c77
 w_cambio_comm(uuid) 56756a72b6
 w_canon(text, double precision, double precision) 813f59d36f
 w_cantieri_tick() e447d868b7
@@ -220,10 +220,12 @@ w_slope(text) 0dcd67cdba
 w_slot_id(timestamp with time zone) 5fd33c951a
 w_slot_t(text) 3048adad4f
 w_sorpresa(text, integer) 22ae0d9ba4
-w_sped_avvia(uuid, text, text, double precision, double precision, bigint) e5c792deed
+w_sped_avvia(uuid, text, text, double precision, double precision, bigint) 87ff71b48e
+w_sped_avvia(uuid, text, text, double precision, double precision, bigint, text) 881b7227e0
 w_sped_calc(numeric, jsonb, jsonb, boolean) 180e77946a
 w_sped_costo(numeric) ece0057dfc
 w_sped_km(uuid, double precision, double precision) 09e2d3c995
+w_sped_origine(uuid, double precision, double precision) 837f8f3c96
 w_sped_tick() 7608d6b7b3
 w_squadra(bigint, uuid) c32a64d193
 w_squadra_cfg() 7910466e23
@@ -323,8 +325,8 @@ world_buy(text, double precision, double precision) c2e98815bb
 world_buy_mezzo(text) 1b907c13fd
 world_caccia_fine(bigint, integer) 578ccf45de
 world_caccia_inizia() 2f03ec55ac
-world_cambio(text, text, integer, text) 779db072a5
-world_cambio_info() a23a8a092f
+world_cambio(text, text, integer, text) d6d88ac8e4
+world_cambio_info() 76597082cc
 world_cantiere_accelera(bigint) 8e164af3ed
 world_cantieri_miei() 0bafe5d417
 world_casa_entra(text, double precision, double precision) b0cec79c46
@@ -333,7 +335,8 @@ world_casa_provviste(text) b93132f480
 world_case_integrita() 206e0a54c5
 world_case_stato() d1a22a0395
 world_cassa_apri(text, double precision, double precision) 3cb92372a4
-world_cassa_manda(text) eeca163d65
+world_cassa_manda(text) 5ee40844a8
+world_cassa_manda2(text, bigint, text) e37b6f9b0b
 world_chat_list(text, bigint) ffb3c046c7
 world_chat_report(bigint) 89cee22a5d
 world_chat_send(text, text) 8c7ba570ba
@@ -417,7 +420,7 @@ world_mezzo() 9dcb97fcb7
 world_mezzo_scegli(text) 215aa07794
 world_mine() 0376f655ab
 world_mine2() 1abdaf5ab7
-world_missioni() e277365ca7
+world_missioni() 879b00a2b7
 world_my_defense() 376cc40503
 world_my_effects() 7e4bd22f9b
 world_near_survivors(double precision, double precision, double precision) 479ebf94cf
@@ -478,6 +481,7 @@ world_shape_get(text, text) 9835883569
 world_shape_put(text, text, jsonb) 7175e28dda
 world_shout(uuid, integer) ab6a2241e6
 world_sped_parti(text, text, double precision, double precision) c62ff433d5
+world_sped_parti_da(text, text, double precision, double precision, bigint, text) c7d29db6a3
 world_sped_parti_unita(text, text, double precision, double precision, bigint) 6a4136e48a
 world_sped_raccogli(bigint) c3d5283b3b
 world_squadra_cura(bigint, integer) e9b01da6a5
@@ -493,7 +497,7 @@ world_sup_abilita(text) 8e32b42478
 world_sup_crea(text, jsonb) 0e048b36af
 world_sup_equip(text) 74fca9ad78
 world_sup_extra() a9fc9d8d31
-world_sup_info() 171649bae2
+world_sup_info() 1effa68101
 world_sup_potenzia(text) 93fb843419
 world_sup_profilo() f98da7a4c2
 world_sup_serie() a2c797e540
@@ -607,7 +611,7 @@ world_sfide_premi c2ace6eb
 world_shapes 90c99d30
 world_shields 39ed43a6
 world_shouts 38a06241
-world_spedizioni da8faa4d
+world_spedizioni 94f9b918
 world_squadra 5d7ac4df
 world_sup_lavori c59ff93d
 world_superstite e752a723
