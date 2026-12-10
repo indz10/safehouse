@@ -20,12 +20,15 @@ async def main():
         await pg.evaluate("async()=>{SB=__mockSB;localStorage.setItem('zsh_kit_me','1');localStorage.setItem('zsh_sup_intro','1');localStorage.setItem('zsh_mondo30','1');S.user={id:'me',nick:'ale'};S.pubOk=true;zSyncProfile.asked=1;G.tourAsked=1;G.tourDone=1;G.howSeen=1;"
                           "S.geo={lat:45.3255,lon:10.6582,acc:10,addr:'A',src:'gps'};S.zone=await analyzeZone('A');S.answers={...SAMPLE};S.result=computeScore(S.answers,S.zone);await wMine(true);closeSheet();}")
         await pg.wait_for_timeout(1500)
+        await pg.evaluate("()=>{W.m.home=Object.assign({},W.m.home||{},{lat:45.3255,lon:10.6582,building_id:'home',status:'home'});W.m.houses=[]}")
         ok=[]
         def chk(c,t): ok.append((bool(c),t)); print(('ok: ' if c else 'FALLITA: ')+t)
         # senza Esploratori: si parte come prima, senza scelta
-        await pg.evaluate("async()=>{window.__UNITA=[{tipo:'io',nome:'Ale',libero:true}];await supLoad(true);window.__R0=await SB.rpc('world_sped_parti',{p_kind:'legno',p_nome:'Bosco',p_lat:45.33,p_lon:10.66})}")
+        await pg.evaluate("async()=>{window.__UNITA=[{tipo:'io',nome:'Ale',libero:true}];await supLoad(true);window.__R0=null;SB.rpc('world_sped_parti',{p_kind:'legno',p_nome:'Bosco',p_lat:45.33,p_lon:10.66}).then(r=>window.__R0=r)}")
+        await pg.wait_for_timeout(1000)
+        await pg.evaluate("()=>document.querySelector('#sheet.open [data-sp2go]').click()")
         await pg.wait_for_timeout(500)
-        chk(await pg.evaluate("()=>!!(window.__R0&&window.__R0.data&&window.__R0.data.ok)&&!window.__SPU&&!document.querySelector('#sheet.open .sp2u')"),'senza Esploratori parte il superstite come prima (nessuna scelta)')
+        chk(await pg.evaluate("()=>!!(window.__R0&&window.__R0.data&&window.__R0.data.ok)&&JSON.stringify(window.__SPD).includes('\"p_compagno\":null,\"p_casa\":\"home\"')"),'senza Esploratori: scheda con il solo superstite, parte dalla casa scelta (p_casa)')
         # con Esploratori: scelta di chi parte
         await pg.evaluate("async(u)=>{window.__SUP.sp=[];window.__UNITA=u;window.__SUP.equip={radio:3};await supLoad(true);window.__R1=null;SB.rpc('world_sped_parti',{p_kind:'cibo',p_nome:'Orto',p_lat:45.33,p_lon:10.66}).then(r=>window.__R1=r)}",UN)
         await pg.wait_for_timeout(1200)
@@ -33,7 +36,7 @@ async def main():
           go:[...s.querySelectorAll('[data-sp2go]')].map(b=>b.dataset.sp2go),cura:[...s.querySelectorAll('[data-sp2cura]')].map(b=>b.textContent.trim())}}""")
         chk(r['t'] and 'Chi parte?' in r['t'] and len(r['righe'])==4,'si apre "Chi parte?" con le 4 unità')
         chk('Il tuo superstite' in r['righe'][0] and 'pronto' in r['righe'][0],'il superstite principale: pronto')
-        chk('Lia' in r['righe'][1] and 'Esploratore' in r['righe'][1] and 'Casa tua' in r['righe'][1] and '100%' in r['righe'][1],'Lia: Esploratore, casa dove dorme, salute 100%: '+r['righe'][1])
+        chk('Lia' in r['righe'][1] and 'Esploratore' in r['righe'][1] and 'dorme qui' in r['righe'][1] and '100%' in r['righe'][1],'Lia: Esploratore, casa dove dorme, salute 100%: '+r['righe'][1])
         chk('Teo' in r['righe'][2] and 'ferito' in r['righe'][2] and '75%' in r['righe'][2] and r['cura']==['🩹 Cura · 🥫 25'],'Teo ferito: niente Parte, 🩹 Cura con il costo')
         chk('Ugo' in r['righe'][3] and 'in spedizione' in r['righe'][3] and 'torna fra' in r['righe'][3],'Ugo: in spedizione, torna fra …')
         chk(r['go']==['0','1'],'Parte solo per chi è libero')
@@ -43,7 +46,7 @@ async def main():
         chk(await pg.evaluate("()=>JSON.stringify((window.__SQC||[]).slice(-1))")=='[{"p_id":12,"p_punti":null}]','🩹 Cura dalla scelta → world_squadra_cura(Teo)')
         # parte Lia
         await pg.evaluate("()=>document.querySelector('#sheet.open [data-sp2go=\"1\"]').click()");await pg.wait_for_timeout(700)
-        chk((await pg.evaluate("()=>JSON.stringify(window.__SPU)")).find('"p_compagno":11')>0 and await pg.evaluate("()=>window.__R1&&window.__R1.data&&window.__R1.data.ok"),'Parte Lia → world_sped_parti_unita(…, 11) e il risultato torna a chi aveva chiesto')
+        chk((await pg.evaluate("()=>JSON.stringify(window.__SPD)")).find('"p_compagno":11,"p_casa":"home"')>0 and await pg.evaluate("()=>window.__R1&&window.__R1.data&&window.__R1.data.ok"),'Parte Lia → world_sped_parti_da(…, 11, casa) e il risultato torna a chi aveva chiesto')
         # chiudere la scelta = annullata
         await pg.evaluate("async()=>{window.__R2=null;SB.rpc('world_sped_parti',{p_kind:'cibo',p_nome:'Altro',p_lat:45.331,p_lon:10.661}).then(r=>window.__R2=r)}");await pg.wait_for_timeout(1000)
         await pg.evaluate("()=>closeSheet()");await pg.wait_for_timeout(900)

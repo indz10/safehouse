@@ -35,11 +35,11 @@ function mvPoiExtra(x){const L=LENTE;const pan=L.root&&L.root.querySelector('.ln
     <div class="mvdue"><div class="${vicino?'on':''}"><span>📍 Di persona</span><small>${vicino?'Ci sei! Gratis':d!=null?`sei a ${d} m: avvicinati a 50 m`:'serve il GPS'}</small>
       <button class="btn small" data-mvvis ${vicino?'':'disabled'}>🎁 Prendi (gratis)</button></div>
     <div><span>🎒 Col superstite</span><small>${c?`costa 🥫 ${c.cibo}${c.carb?' ⛽ '+c.carb:''} + energia`:'serve una casa nel mondo'}</small>
-      <button class="btn small ghost" data-mvsped ${c?'':'disabled'}>🎒 Mandalo</button></div></div>`;
+      ${typeof sp3Stato==='function'&&sp3Stato(x)?sp3StatoHTML(sp3Stato(x)):`<button class="btn small ghost" data-mvsped ${c?'':'disabled'}>🎒 Mandalo</button>`}</div></div>`;
   (pan.querySelector('.lnpb')||pan).appendChild(box);
   if(x.k==='sponsor'&&x.sk){const a=document.createElement('button');a.className='btn small ghost';a.textContent='⭐ Vedi lo sponsor';a.onclick=()=>{try{lnSheet(()=>sponsorSheet(x.sk,S.zone||{seed:7}));}catch(e){}};box.appendChild(a);}
   box.querySelector('[data-mvvis]').onclick=async e=>{e.currentTarget.disabled=true;await mvVisita(x,k);};
-  box.querySelector('[data-mvsped]').onclick=async e=>{e.currentTarget.disabled=true;try{const{data,error}=await SB.rpc('world_sped_parti',{p_kind:k,p_nome:x.name,p_lat:x.lat,p_lon:x.lon});if(error)throw error;toast(data.msg);if(data.ok){RES.t=0;try{resLoad(true);supLoad(true);}catch(er){}}}catch(er){toast('Non riuscito: riprova');}};}
+  const mvs=box.querySelector('[data-mvsped]');if(mvs)mvs.onclick=async e=>{e.currentTarget.disabled=true;try{const{data,error}=await SB.rpc('world_sped_parti',{p_kind:k,p_nome:x.name,p_lat:x.lat,p_lon:x.lon});if(error)throw error;toast(data.msg);if(data.ok){RES.t=0;try{resLoad(true);supLoad(true);}catch(er){}}}catch(er){toast('Non riuscito: riprova');}};}
 async function mvVisita(x,k){const p=LENTE.pos||S.geo;if(!p){toast('📍 Serve la posizione');return;}let r=null;
   try{const{data,error}=await SB.rpc('world_posto_visita',{p_kind:k,p_nome:x.name,p_lat:x.lat,p_lon:x.lon,p_mylat:p.lat,p_mylon:p.lon});if(error)throw error;r=data;}catch(e){toast('📍 I posti di persona arrivano dopo l’aggiornamento del server (blocco SQL 027)');return;}
   if(!r.ok){if(/già passato/.test(r.msg||'')){try{pvSegna(x);}catch(e){}}toast(r.msg);return;}try{pvSegna(x);}catch(e){}if(x.k==='sponsor'&&x.sk){try{dbEvent(x.sk,'scheda');}catch(e){}}

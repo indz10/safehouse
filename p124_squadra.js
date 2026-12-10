@@ -129,30 +129,8 @@ function sq2DopoSalvato(d){const R=d.reclute||[];const r=R[R.length-1];
 /* ===== SET-02c (migrazione 075): 🎒 chi parte in spedizione, 📻 Radio sulla durata =====
    world_sup_info.unita = superstite principale + Esploratori (stato libero / in_sped / ferito / fuori / senza_letto, casa,
    salute, cura). Ogni partenza world_sped_parti (scheda Spedizioni, posti, cassa…) con almeno un Esploratore reclutato
-   passa da sp2Scegli (SB.rpc avvolta, zEvery 'esplorazioni') → world_sped_parti_unita(…, p_compagno) (null = tu).
+   passa dalla scheda "Chi parte?" di p135 (casa di partenza + unità) → world_sped_parti_da / world_cassa_manda2.
    supCalc avvolta: durata × (1 − 5% × Radio). */
 const _supCalcRadio=supCalc;supCalc=function(km){const c=_supCalcRadio.apply(this,arguments);try{const d=SUP.d||{};if(d.radio_pct!=null&&d.radio)c.min=Math.max(1,Math.round(c.min*(1-Math.min(3,d.radio)*d.radio_pct/100)));}catch(e){}return c;};
-const SP2_ST={libero:['✅','pronto'],in_sped:['🎒','in spedizione'],ferito:['🩹','ferito: parte solo al 100%'],fuori:['⚔️','fuori in missione'],senza_letto:['🛏️','senza letto']};
-function sp2Km(u,a){if(u.tipo==='io'){try{return supKm({lat:a.p_lat,lon:a.p_lon});}catch(e){return null;}}if(u.lat==null)return null;return Math.max(0.2,Math.round(trM(u.lat,u.lon,a.p_lat,a.p_lon)/10)/100);}
-function sp2Scegli(a,orig){return new Promise(res=>{let fatto=false;const fine=r=>{if(fatto)return;fatto=true;res(r);};
-  const paint=()=>{const d=SUP.d||{},U=d.unita||[],R=+d.raggio_km||0;
-    const riga=(u,i)=>{const km=sp2Km(u,a),lont=km!=null&&R&&km>R;const st=u.tipo==='io'?(u.libero?SP2_ST.libero:['🎒','già fuori in spedizione']):(SP2_ST[u.stato]||['•',u.stato]);
-      const ok=(u.tipo==='io'?u.libero:u.stato==='libero')&&!lont;const casa=u.tipo==='io'?'parte dalla casa scelta':(u.bid?sqCasa({bid:u.bid,vera:!!u.vera}):'senza casa');
-      const torna=u.end_at&&new Date(u.end_at)>Date.now()?' · torna fra '+supLeft(u.end_at):u.end_at?' · tornato: raccogli':'';
-      return`<div class="sp2u ${ok?'':'no'}"><span class="sqav">${u.tipo==='io'?'🧑':'🎒'}</span><div><b>${esc(u.nome)}</b>
-        <small>${u.tipo==='io'?'Il tuo superstite':'Esploratore'} · ${esc(casa)}${km!=null?` · 📏 ${kmTxt(km)}`:''}</small>
-        <small>${st[0]} ${st[1]}${torna}${u.salute!=null?` · ❤️ ${Math.round(u.salute)}%`:''}${lont?' · troppo lontano da qui':''}</small></div>
-        ${ok?`<button class="btn small" data-sp2go="${i}">Parte</button>`:u.stato==='ferito'?`<button class="btn small ghost" data-sp2cura="${i}">🩹 Cura · 🥫 ${u.cura}</button>`:''}</div>`;};
-    openSheet('🎒 Chi parte?',`<p>Destinazione: <b>${esc(a.p_nome||'posto')}</b>. Ogni spedizione la fa una persona sola: tu, o un 🎒 Esploratore della tua squadra (parte dalla casa dove dorme).</p>
-      ${U.map(riga).join('')}${d.radio?`<p class="muted sp2r">📻 Radio livello ${d.radio}: durata −${d.radio*(d.radio_pct||5)}%</p>`:''}`,c=>{const b=c.querySelector('.sheet-body')||c;
-      b.querySelectorAll('[data-sp2go]').forEach(x=>x.onclick=async()=>{const u=U[+x.dataset.sp2go];x.disabled=true;
-        const r=await orig('world_sped_parti_unita',Object.assign({},a,{p_compagno:u.tipo==='io'?null:u.id}));fine(r);});
-      b.querySelectorAll('[data-sp2cura]').forEach(x=>x.onclick=async()=>{const u=U[+x.dataset.sp2cura];x.disabled=true;
-        try{const{data}=await orig('world_squadra_cura',{p_id:u.id,p_punti:null});toast(data&&data.msg||'Non riuscito');}catch(e){toast('Non riuscito');}
-        await supLoad(true);paint();});});};
-  paint();
-  const t=setInterval(()=>{if(fatto){clearInterval(t);return;}if(!document.querySelector('#sheet.open')){clearInterval(t);fine({data:{ok:false,msg:'Spedizione annullata'},error:null});}},400);});}
-zEvery(()=>{try{if(typeof SB==='undefined'||!SB||SB.__s2c||!SB.rpc)return;const o=SB.rpc.bind(SB);
-  SB.rpc=async function(fn,a){if(fn==='world_sped_parti'&&a&&!a.__diretto){try{const d=await supLoad(true);if(d&&Array.isArray(d.unita)&&d.unita.some(u=>u.tipo==='compagno'))return await sp2Scegli(a,o);}catch(e){}}
-    const r=await o.apply(this,arguments);try{if((fn==='world_sped_parti_unita'||fn==='world_sped_raccogli')&&r&&r.data&&r.data.ok){SQ.t=0;SUP.t=0;}}catch(e){}return r;};SB.__s2c=1;}catch(e){}},1000,'esplorazioni');
+/* la scelta di chi parte e da quale casa è in p135_partenze.js (correzioni SET-02c, migrazione 077) */
 </script>
