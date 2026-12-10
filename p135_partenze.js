@@ -38,8 +38,11 @@ function sp3Hint(){try{if(document.querySelector('#sheet.open .suppoi')){const h
   try{if(typeof partOk==='function'&&partOk()&&PART.bid)return PART.bid;}catch(e){}return SP3.casa;}
 function sp3CassaDest(id){const z=((typeof ZM!=='undefined'&&ZM.L)||[]).find(x=>x.id===id);return{cassa:id,kind:'misto',nome:'📦 Cassa di rifornimenti',lat:z?z.lat:null,lon:z?z.lon:null};}
 /* 🎒 la scheda: casa di partenza, costi da lì, chi può partire da lì */
-async function sp3Parti(dest,orig){let d=null;try{d=await supLoad(true);}catch(e){}
-  if(!d||!Array.isArray(d.unita)){toast('⚠️ Non riesco a sapere chi può partire: controlla la connessione e riprova');return{data:{ok:false,msg:'Non riesco a caricare chi può partire: riprova'},error:null};}
+async function sp3Parti(dest,orig){let d=null;SUP.t=0;try{d=await supLoad(true);}catch(e){}
+  /* caricamento non riuscito: niente partenza (mai il vecchio sistema in silenzio) */
+  if(!d||!SUP.t){toast('⚠️ Non riesco a sapere chi può partire: controlla la connessione e riprova');return{data:{ok:false,msg:'Non riesco a caricare chi può partire: riprova'},error:null};}
+  /* server di prima della 075 (nessuna unità): l'unico modo di partire è quello di prima */
+  if(!Array.isArray(d.unita))return dest.cassa?orig('world_cassa_manda',{p_id:dest.cassa}):orig('world_sped_parti',{p_kind:dest.kind,p_nome:dest.nome,p_lat:dest.lat,p_lon:dest.lon});
   const H=sp3Case();if(!H.length)return{data:{ok:false,msg:'Ti serve una casa nel mondo: le spedizioni partono da lì'},error:null};
   let casa=dest.casa||sp3Hint();if(!H.find(h=>h.bid===casa))casa=(H.find(h=>h.home)||H[0]).bid;
   return new Promise(res=>{let fatto=false;const fine=r=>{if(fatto)return;fatto=true;res(r);};
