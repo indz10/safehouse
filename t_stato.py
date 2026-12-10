@@ -14,7 +14,7 @@ async def main():
         await pg.route('**/*',route);await pg.add_init_script(path='sb_mock.js');await pg.add_init_script(path='ml_stub.js');await pg.add_init_script('window.__noHello=1')
         await pg.goto('file://'+D+'/app.html');await pg.wait_for_timeout(400)
         v=await pg.evaluate("()=>APPV");NEW=str(int(v)+1)
-        await pg.evaluate("()=>{window.fetch0=window.fetch;window.fetch=(u,o)=>String(u).startsWith('/sw.js')?Promise.resolve(new Response(\"const C='zsh-"+NEW+"';\")):window.fetch0(u,o);window.__upd=0;zUpdateNow=async()=>{window.__upd++;};}")
+        await pg.evaluate("()=>{window.fetch0=window.fetch;window.fetch=(u,o)=>String(u).startsWith('/sw.js')?Promise.resolve(new Response(\"const C='zsh-"+NEW+"';\")):window.fetch0(u,o);window.__swProva=1;window.__upd=0;zUpdateNow=async()=>{window.__upd++;};}")
         await pg.evaluate("()=>zCheckVersion()");await pg.wait_for_timeout(300)
         print('versione app',v,'| online',NEW,'| aggiornamento automatico all’apertura =',await pg.evaluate("()=>window.__upd"))
         await pg.evaluate("()=>zCheckVersion()");await pg.wait_for_timeout(300)

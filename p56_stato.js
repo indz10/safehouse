@@ -9,7 +9,7 @@
 function zWhere(){const ua=navigator.userAgent||'';const sa=window.navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
   if(sa)return'app';if(/FBAN|FBAV|Instagram|WhatsApp|Line\/|Telegram/i.test(ua))return'inapp';
   if(/iPhone|iPad/.test(ua)&&!/Safari\//.test(ua))return'inapp';return'browser';}
-async function zLatest(){try{const r=await fetch('/sw.js?ts='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/zsh-(\d{12})/);return m?m[1]:null;}catch(e){return null;}}
+async function zLatest(){if(location.protocol==='file:'&&!window.__swProva)return null;/* aperta come file (prove): non c'è un sito da cui leggere la versione */try{const r=await fetch('/sw.js?ts='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/zsh-(\d{12})/);return m?m[1]:null;}catch(e){return null;}}
 async function zUpdateNow(){try{toast('Aggiorno l’app…');}catch(e){}try{const k=await caches.keys();await Promise.all(k.map(x=>caches.delete(x)));}catch(e){}
   try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update();}catch(e){}location.replace(location.pathname+'?v='+Date.now());}
 function zBanner(id,html,onBind){if(document.getElementById(id))return;document.body.insertAdjacentHTML('beforeend',`<div id="${id}" class="zbanner">${html}<button class="zbx" aria-label="Chiudi">✕</button></div>`);
