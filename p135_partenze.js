@@ -16,7 +16,7 @@
 const SP3={casa:null,cmk:new Map()};
 const SP3_ST={libero:['✅','pronto'],in_sped:['🎒','in spedizione'],ferito:['🩹','ferito: parte solo al 100%'],fuori:['⚔️','fuori in missione'],senza_letto:['🛏️','senza letto']};
 function sp3Case(){return supPlaces().filter(h=>h.bid);}
-function sp3CasaNome(bid,nome){const h=supPlaces().find(x=>x.bid&&x.bid===bid);if(h)return h.home?'❤️ Casa tua':'🔑 '+(h.label||'Casa comprata');
+function sp3CasaNome(bid,nome){const h=supPlaces().find(x=>x.bid&&x.bid===bid);if(h)return(h.home?'❤️ ':'🔑 ')+(h.label||(h.home?'Casa tua':'Casa comprata'));
   return nome?nome+' (non è più tua)':'casa di partenza non registrata';}
 function sp3Km(h,lat,lon){if(!h||lat==null)return null;return Math.max(0.2,Math.round(trM(h.lat,h.lon,lat,lon)/10)/100);}
 function sp3Costo(km){const c=supCalc(km);const mz=c.mz||'piedi';const carb=Math.ceil(km*2*((typeof MZS!=='undefined'&&MZS[mz]&&MZS[mz].carb)||0));
@@ -58,12 +58,13 @@ async function sp3Parti(dest,orig){let d=null;SUP.t=0;try{d=await supLoad(true);
           <small>${st[0]} ${st[1]}${torna}${u.salute!=null?` · ❤️ ${Math.round(u.salute)}%`:''}</small></div>
           ${ok?`<button class="btn small" data-sp2go="${i}">Parte</button>`:u.stato==='ferito'?`<button class="btn small ghost" data-sp2cura="${i}">🩹 Cura · 🥫 ${u.cura}</button>`:`<button class="btn small" disabled>${u.tipo==='io'||u.stato==='in_sped'?'Fuori':'Non può'}</button>`}</div>`;};
       box.innerHTML=`<p>Destinazione: <b>${esc(dest.nome||'posto')}</b>. Ogni spedizione la fa una persona sola.</p>
-        ${H.length>1?`<b class="sp3l">🏠 Da quale casa parte</b><div class="supfrom">${H.map(x=>`<button type="button" data-sp3c="${esc(x.bid)}" class="${x.bid===h.bid?'on':''}">${x.home?'❤️ Casa tua':'🔑 '+esc(x.label)}</button>`).join('')}</div>`:''}
+        ${H.length>1?`<b class="sp3l">🏠 Da quale casa parte <small class="muted">(${H.length})</small></b><div class="sp3case" role="radiogroup">${H.map(x=>{const k=sp3Km(x,dest.lat,dest.lon);const on=x.bid===h.bid;
+          return`<button type="button" role="radio" aria-checked="${on}" data-sp3c="${esc(x.bid)}" class="sp3casa ${on?'on':''}"><i>${on?'●':'○'}</i><span><b>${esc(sp3CasaNome(x.bid))}</b>${x.loc?`<small>${esc(x.loc)}</small>`:''}</span>${k!=null?`<em>${kmTxt(k)}</em>`:''}</button>`;}).join('')}</div>`:`<p class="sp3uno">🏠 Parte da <b>${esc(sp3CasaNome(h.bid))}</b>${h.loc?' · '+esc(h.loc):''}</p>`}
         ${c?`<div class="sp3cost">📏 ${kmTxt(km)} da ${esc(sp3CasaNome(h.bid))} · ⏱ ${c.min} min · 🔋 ${c.energia} · 🥫 ${c.cibo}${c.carb?' · ⛽ '+c.carb:''} · ⚠️ ${c.rischio}% · bottino ~${c.bottino}${lont?`<br><b class="sqwarn">Troppo lontano da questa casa: il raggio è ${String(R).replace('.',',')} km</b>`:''}</div>`:'<p class="muted">Distanza non disponibile: la calcola il server alla partenza.</p>'}
         <b class="sp3l">🎒 Chi parte da qui</b>${qui.map(riga).join('')}
         ${altrove?`<p class="muted sp2r">🎒 ${altrove} ${altrove===1?'Esploratore dorme':'Esploratori dormono'} in un’altra casa: scegli quella casa per mandarli.</p>`:''}
         ${d.radio?`<p class="muted sp2r">📻 Radio livello ${d.radio}: durata −${d.radio*(d.radio_pct||5)}%</p>`:''}`;
-      box.querySelectorAll('[data-sp3c]').forEach(x=>x.onclick=()=>{casa=x.dataset.sp3c;SP3.casa=casa;paint();});
+      box.querySelectorAll('[data-sp3c]').forEach(x=>x.onclick=()=>{const sc=box.querySelector('.sp3case');const top=sc?sc.scrollTop:0;casa=x.dataset.sp3c;SP3.casa=casa;paint();const sc2=box.querySelector('.sp3case');if(sc2)sc2.scrollTop=top;});
       box.querySelectorAll('[data-sp2go]').forEach(x=>x.onclick=async()=>{const u=U[+x.dataset.sp2go];box.querySelectorAll('[data-sp2go]').forEach(y=>y.disabled=true);
         const comp=u.tipo==='io'?null:u.id;SP3.casa=h.bid;let r;
         try{r=dest.cassa?await orig('world_cassa_manda2',{p_id:dest.cassa,p_compagno:comp,p_casa:h.bid})

@@ -162,7 +162,7 @@ async function liveMapBase(el,addr,o={}){await loadML();let m=(RM.cache&&RM.cach
   box.querySelector('.lm-3d').onclick=e=>{e.stopPropagation();box._3d=!box._3d;e.currentTarget.classList.toggle('on',box._3d);set3d();map.easeTo({pitch:box._3d?58:0,zoom:box._3d?Math.max(map.getZoom(),16.3):map.getZoom(),duration:800});setTimeout(relabel,900);};
   lm={map,m,cells,MK,setLayer,refresh:()=>{const s=map.getSource('comm');if(s)s.setData(fc());},fx:d=>{const s=map.getSource('fx');if(s)s.setData(d);},onCell:null};
   let touched=false;map.on('dragstart',()=>{touched=true;});map.on('zoomstart',e=>{if(e&&e.originalEvent)touched=true;});
-  const fit=()=>{try{map.resize();if(!touched)map.jumpTo({center:[m.lon,m.lat]});}catch(e){}};
+  const fit=()=>{try{map.resize();if(!touched&&!map._zshFermo)map.jumpTo({center:[m.lon,m.lat]});}catch(e){}};
   [120,400,1200].forEach(t=>setTimeout(fit,t));try{new ResizeObserver(fit).observe(box);}catch(e){}
   return lm;}
 /* Mondo, Valuta e scheda "zona vera" */

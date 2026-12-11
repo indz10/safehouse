@@ -32,7 +32,7 @@ async def main():
         await pg.goto('file://'+D+'/app.html');await pg.wait_for_timeout(800)
         await pg.evaluate(INIT);await pg.wait_for_timeout(1500)
         # grado 64 (XP 200.000), Esploratore 6, Combattente 12, Cercatore 0
-        await pg.evaluate("async()=>{window.__SUP={xp:200000,abil:{esploratore:6,combattente:12},equip:{torcia:1},energia:6,serie:2,serie_oggi:true,share_oggi:true,sp:[]};await supSheet('io')}");await pg.wait_for_timeout(1500)
+        await pg.evaluate("async()=>{window.__SUP={xp:200000,abil:{esploratore:6,combattente:12},equip:{torcia:1},energia:6,serie:2,serie_oggi:true,share_oggi:true,sp:[]};SUP.d=null;await supSheet('io')}");await pg.wait_for_timeout(1500)
         r=await pg.evaluate("()=>{const c=document.querySelector('#sheet.open .supbox');return{t:c.textContent,liv:[...c.querySelectorAll('.supab .supliv')].map(x=>x.textContent),btn:[...c.querySelectorAll('[data-spab]')].map(x=>x.disabled)}}")
         ok(r['liv']==['6/20','0/20','12/20','0/20','0/20'],'livelli fino a 20: '+str(r['liv']))
         ok('Grado 64/101' in r['t'],'grado vero fino a 101')

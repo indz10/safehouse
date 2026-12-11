@@ -44,6 +44,7 @@ w_attacchi_tick() 137d976660
 w_attacco_no(uuid, jsonb) 086bfd69e0
 w_attack3(text, text, integer) 0a8f8cb0ea
 w_attivita(uuid) 23dc6eab3e
+w_avvisi_cfg() da98627299
 w_azione(uuid, text, double precision, double precision, text) 91b6665588
 w_bad(text) 2115eb8cd1
 w_basi(uuid) c3b17cbdc8
@@ -60,13 +61,16 @@ w_cambio_cfg() ce6fc55c77
 w_cambio_comm(uuid) 56756a72b6
 w_canon(text, double precision, double precision) 813f59d36f
 w_cantieri_tick() e447d868b7
+w_casa_etichetta(uuid, text) 02cd1d3181
 w_casa_extra(text, text) 8f7b966fd7
 w_casa_manca_tick() 395b46963e
+w_casa_mia(uuid, text) 32aa1f87c4
 w_casa_pt(uuid, text) c9ff8bc8eb
 w_casa_singola(text, double precision, double precision) 97a9d42ed4
 w_casa_vicina_km(uuid, double precision, double precision) 7f2effcf89
 w_case_letti(uuid) 8d8eb1d0ad
 w_case_possedute(uuid) 4b69f08f32
+w_case_tutte() 9afae3901a
 w_cella(double precision, double precision) 0c5f11f705
 w_cleanup() ce8e6152f0
 w_coinq(uuid, uuid) 3ac6bb79f4
@@ -102,11 +106,16 @@ w_en_ric(jsonb) ac3c3b69ef
 w_eq(jsonb, text) de48d8f850
 w_esito(numeric) 6ab928a75c
 w_esploratori_max(uuid) af9b3018be
-w_eventi_tick() 87a0592b4f
-w_evento_esegui(uuid, bigint, boolean) b032d46e11
-w_evento_nuovo(double precision, double precision) b3638ab96b
+w_eventi_avvisa(bigint, uuid) a2900f5a40
+w_eventi_tick() 5b0224bdbb
+w_evento_crea(double precision, double precision, numeric, numeric, integer) c13fe7f012
+w_evento_esegui(uuid, bigint, boolean) 1c9f883ff1
+w_evento_nuovo(double precision, double precision) 48cb11fd05
+w_evt_scegli(text, boolean) 314294718c
 w_evt_stile(text) 9195bbf1c2
+w_evt_tema(text) adae7abed6
 w_feed_add(text, uuid, uuid, double precision, double precision, text) 1a92b9dc6f
+w_feed_da_fare(text, timestamp with time zone) 88818aa958
 w_fort(text) a72f14d8fc
 w_forza_att(uuid, text) 91a5d603fd
 w_forza_dif(uuid, text) efd02b1c26
@@ -248,6 +257,7 @@ w_sup_raggio(integer, jsonb) f3bca44cae
 w_sup_richiesto(integer) 6ce7e5c82c
 w_sup_stats(uuid) 5f1bead73e
 w_target(text, double precision, double precision) d2b39d5099
+w_testo_pulito(text, integer) 2e5f73130a
 w_threats_of(uuid) a7e18af67a
 w_tr_att_feriti() 15dbc1b450
 w_tr_att_fine() 7655f844cd
@@ -331,8 +341,11 @@ world_cantiere_accelera(bigint) 8e164af3ed
 world_cantieri_miei() 0bafe5d417
 world_casa_entra(text, double precision, double precision) b0cec79c46
 world_casa_info(text, double precision, double precision) bd2ec73611
+world_casa_localita_set(text, text) 1219ffcd6d
+world_casa_nome_set(text, text) 7c8053bd33
 world_casa_provviste(text) b93132f480
 world_case_integrita() 206e0a54c5
+world_case_nomi() b6b9b2002e
 world_case_stato() d1a22a0395
 world_cassa_apri(text, double precision, double precision) 3cb92372a4
 world_cassa_manda(text) 5ee40844a8
@@ -379,10 +392,14 @@ world_esplora_muovi(double precision, double precision, boolean) 101bb536ad
 world_eventi_qui(double precision, double precision) ffcc629650
 world_eventi_vicini() 0682fa4579
 world_evento_azione(bigint) a2986e4e80
+world_evento_azione_da(bigint, text) ed3bd1dd61
+world_evento_info(bigint, double precision, double precision, double precision) 9442d83527
 world_evento_qui(bigint, double precision, double precision, double precision) d539091d20
 world_fav_set(uuid, boolean) acc675b82b
 world_favs_list() 0a73e68a58
-world_feed_list(text) c8b0445e8e
+world_feed_list(text) 4e65739ec7
+world_feed_nascondi(bigint) 0cfe584ed3
+world_feed_pulisci(integer, integer) da6c152ebe
 world_find(text) ade7145174
 world_fortezze(double precision, double precision, double precision, double precision) cb66e3db73
 world_foto_segnala(text, text) 1284e4d1f8
@@ -418,7 +435,7 @@ world_m2_cfg() 9ebf683805
 world_mezzi_info(numeric) 61464db361
 world_mezzo() 9dcb97fcb7
 world_mezzo_scegli(text) 215aa07794
-world_mine() 0376f655ab
+world_mine() 3c4853370a
 world_mine2() 1abdaf5ab7
 world_missioni() 879b00a2b7
 world_my_defense() 376cc40503
@@ -430,6 +447,8 @@ world_pista_info() 37bb0a2d21
 world_pista_riscatta() 164bd37f5d
 world_player(uuid) d549da37b6
 world_player_extra(uuid) 4c0c27cac5
+world_posizione_cancella() a547ad099f
+world_posizione_set(double precision, double precision, double precision) 2310794960
 world_posto_visita(text, text, double precision, double precision, double precision, double precision) 87fb22391c
 world_prepare() 6c8f3e9765
 world_pres_fortifica(text, text) 0921041cb2
@@ -554,6 +573,7 @@ world_boss_colpi 20d37768
 world_buildings e3b7799e
 world_cacce 713a63d8
 world_cantieri b900cfb4
+world_case_nomi 8558953d
 world_chat 36d8e2a6
 world_chat_reports bb8b38ef
 world_compagni 2b26192d
@@ -570,11 +590,13 @@ world_dm 6a93adba
 world_errori 9f15368e
 world_esplora de301b1b
 world_esplorazioni b2c13ecb
-world_eventi ca175234
+world_eventi e5b0cd32
+world_eventi_avvisi 40ddb9ef
 world_eventi_azioni c757a3af
 world_excluded 67a6a429
 world_favs 8f232d3a
 world_feed a78458ad
+world_feed_nascosti 25e0c93c
 world_foto_segnala f1b882e5
 world_foto_tolte ea8ff9c7
 world_gemme_legacy 6b6cb9c7
@@ -596,6 +618,7 @@ world_orde_avvio 9ab1c358
 world_orde_esiti 11d15a0d
 world_partite 49661f40
 world_pista e1e5ce5c
+world_posizioni 33234d7b
 world_posti_visite e5cb7b24
 world_pres_defs 8a272827
 world_presidi f2b03cfd
