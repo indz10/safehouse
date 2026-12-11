@@ -97,8 +97,8 @@ async function p2Lingua(m){if(!m||m.getZoom()<14||Date.now()-P2.langT<20000)retu
       cc=(d&&d.address&&d.address.country_code)||'';if(cc)try{localStorage.setItem(k,cc);}catch(e){}}catch(e){}}
   const l=P2_PAESE[cc]||(cc?'en':P2.lang);if(l!==P2.lang){P2.lang=l;try{m.setLayoutProperty('p2-cart','text-field',p2Frasi());}catch(e){}}}
 /* ✨ insegne al neon che vanno e vengono (sempre le stesse: dipende dall'ID) */
-zEvery(()=>{const m=P2.map;if(!m||document.hidden||S.tab!=='mappa'||!m.getLayer||!m.getLayer('p2-neon')||m.getZoom()<17)return;P2.tick=(P2.tick+1)%6;
-  try{m.setPaintProperty('p2-neon','text-opacity',['case',['==',['%',['+',['to-number',['id'],0],P2.tick],3],0],.12,['==',['%',['+',['to-number',['id'],0],P2.tick],5],0],.45,1]);}catch(e){}},700,'p2-neon');
+zEvery(()=>{const m=P2.map;if(!m||document.hidden||S.tab!=='mappa'||!m.getLayer||!m.getLayer('p2-neon')||m.getZoom()<17||(m.isMoving&&m.isMoving())||document.querySelector('#sheet.open'))return;P2.tick=(P2.tick+1)%6;
+  try{m.setPaintProperty('p2-neon','text-opacity',['case',['==',['%',['+',['to-number',['id'],0],P2.tick],3],0],.12,['==',['%',['+',['to-number',['id'],0],P2.tick],5],0],.45,1]);}catch(e){}},1800,'p2-neon');
 /* 📐 vista d'insieme: dritta dal mondo alla regione, inclinata dal quartiere in giù (solo quando si passa la soglia) */
 function p2Inclina(m){const z=m.getZoom(),p=m.getPitch();const prima=P2.lastZ;P2.lastZ=z;if(prima==null)return;
   try{if(z<11&&prima>=11&&p>5)m.easeTo({pitch:0,duration:600});else if(z>=14.5&&prima<14.5&&p<40)m.easeTo({pitch:50,duration:700});}catch(e){}}
@@ -110,10 +110,10 @@ function p2Copertura(m){const w=m.getContainer().closest('.mapfull')||m.getConta
   if(!c){w.insertAdjacentHTML('beforeend','<div class="p2cov" role="status">📡 Qui OpenStreetMap ha pochi dati: case, strade e negozi possono mancare. Quello che vedi è vero; i danni e i cartelli sono scenografia.</div>');}}
 /* 🔢 segnaposti affollati: uno solo col numero (un tocco avvicina) */
 const P2_GRP='.lm-zm,.lm-posto,.lm-evt,.lm-sp,.lm-sp2,.lm-pres,.lm-surv,.lm-ally:not(.lm-mine),.lm-esp,.lm-sped';
-function p2Gruppi(){const m=P2.map;if(!m)return;const box=m.getContainer();const all=[...box.querySelectorAll(P2_GRP)];
+function p2Gruppi(){const m=P2.map;if(!m||(m.isMoving&&m.isMoving())||document.hidden)return;const box=m.getContainer();const all=[...box.querySelectorAll(P2_GRP)];
   all.forEach(e=>{e.classList.remove('p2-hid');const n=e.querySelector(':scope > .p2n');if(n)n.remove();});
   if(m.getZoom()>=18.5)return;
-  const V=all.map(e=>{const r=e.getBoundingClientRect();return{e,x:r.left+r.width/2,y:r.top+r.height/2,ok:r.width>0&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'};}).filter(v=>v.ok);
+  const V=all.map(e=>{const r=e.getBoundingClientRect();return{e,x:r.left+r.width/2,y:r.top+r.height/2,ok:r.width>0&&e.offsetParent!==null};}).filter(v=>v.ok);
   /* prima i più importanti: eventi e boss, poi zombie, poi il resto */
   const pri=v=>v.e.matches('.lm-evt,.lm-boss')?0:v.e.matches('.lm-zm')?1:2;V.sort((a,b)=>pri(a)-pri(b));
   const capi=[];V.forEach(v=>{const c=capi.find(k=>Math.hypot(k.x-v.x,k.y-v.y)<30);if(c){c.n++;v.e.classList.add('p2-hid');}else capi.push(Object.assign(v,{n:1}));});
@@ -126,7 +126,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 zEvery(()=>{const lm=window.__mf;if(window.__p2off||!lm||!lm.map||S.tab!=='mappa'||document.hidden)return;const m=lm.map;
   if(P2.map!==m){P2.map=m;P2.lastZ=null;try{const su=()=>{try{p2Strati(m);}catch(e){}};if(m.isStyleLoaded&&m.isStyleLoaded())su();m.on('styledata',()=>{if(m._p2st)return;m._p2st=setTimeout(()=>{m._p2st=0;if(!m.getLayer('p2-crepe')||!m.getLayer('p2-luce'))su();},120);});
       m.on('zoomend',()=>p2Inclina(m));m.on('moveend',()=>{p2Gruppi();p2Lingua(m);p2Rifugio(m);});m.on('idle',()=>{if(Date.now()-P2.covT>1500){P2.covT=Date.now();p2Copertura(m);}});}catch(e){}}
-  p2Gruppi();},800,'p2-mappa');
+  if(Date.now()-(P2.gT||0)>3000){P2.gT=Date.now();p2Gruppi();}},800,'p2-mappa');
 /* il tasto 3D (p111 w3Apply) rimette le altezze: dopo, di nuovo i danni */
 const _w3ApplyP2=w3Apply;w3Apply=function(m,on){const r=_w3ApplyP2.apply(this,arguments);try{if(m.getLayer('p2-rovina'))m.setLayoutProperty('p2-rovina','visibility',on&&!p2SenzaScena()?'visible':'none');m._p2H=null;m._p2T=null;setTimeout(()=>{p2Edifici(m);p2Rifugio(m);},60);}catch(e){}return r;};
 /* 👁️ Mostra: interruttore 🎭 Scenografia (si vede insieme alle 4 categorie di p130) */

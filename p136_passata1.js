@@ -333,4 +333,32 @@ function fdPulisci(){openSheet('🗑️ Elimina notifiche vecchie',`<p style="fo
 zEvery(()=>{try{if(S.tab!=='social'||!S.user)return;const l=document.querySelector('.fdel');if(!l)return;const box=l.closest('.scard,.card,section')||l.parentElement.parentElement;
   if(!box||box.querySelector('[data-fdclean]'))return;box.insertAdjacentHTML('beforeend','<button class="btn small ghost" data-fdclean style="margin-top:8px">🗑️ Elimina notifiche vecchie</button>');
   box.querySelector('[data-fdclean]').onclick=fdPulisci;}catch(e){}},1500,'bacheca-pulisci');
+/* ---------- correzioni dopo la prova sull'iPhone ---------- */
+/* 📍 GPS: sull'iPhone la domanda "permesso già dato?" spesso non risponde "granted" anche quando lo è,
+   quindi dopo la prima posizione riuscita si segue sempre il GPS (watchPosition) senza chiederlo più;
+   la prima posizione può essere poco precisa: per centrare la mappa basta ± 1,5 km, per giocare servono ± 200 m. */
+function mvSegui(){if(VMP.watch!=null||!navigator.geolocation)return;
+  try{VMP.watch=navigator.geolocation.watchPosition(p=>{const g={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy||9999,t:Date.now()};VMP.ult=g;
+      if(g.acc<200)try{F78.gps=g;}catch(e){}mvPosInvia(g);},e=>{if(e&&e.code===1){VMP.neg=true;VMP.err='negato';mvPosStop();try{navigator.geolocation.clearWatch(VMP.watch);}catch(x){}VMP.watch=null;}},
+    {enableHighAccuracy:true,maximumAge:30000,timeout:30000});}catch(e){}}
+const _mvChiediP1b=mvChiedi;mvChiedi=async function(forza){const g=await _mvChiediP1b.apply(this,arguments);if(g){VMP.ult=g;mvSegui();}return g;};
+const _mvGpsP1b=mvGps;
+/* per la vista basta una posizione anche meno precisa (l'ultima del GPS, fresca di 5 minuti) */
+function mvGpsVista(){const g=_mvGpsP1b();if(g)return g;const u=VMP.ult;return u&&Date.now()-u.t<5*60e3&&u.acc<1500?u:null;}
+mvSuMe=function(anim){const lm=window.__mf;if(!lm||!lm.map)return false;const g=mvGpsVista();if(!g)return false;const z=lm.map.getZoom();mvVai(lm.map,{c:[g.lon,g.lat],z:z<15?16:z},anim);return true;};
+/* all'avvio: se il permesso c'è già (o la richiesta va a buon fine) si segue il GPS; zombie e casse intorno a dove sei */
+zEvery(()=>{if(!S.user||document.hidden||VMP.watch!=null||VMP.neg||VMP.av)return;VMP.av=1;mvChiedi(false).then(g=>{VMP.av=0;if(!g)VMP.avT=Date.now();});},3000,'gps-segui');
+const _zmPosP1b=zmPos;zmPos=function(){const g=mvGps();if(!g){const u=VMP.ult;if(u&&Date.now()-u.t<5*60e3&&u.acc<300&&!(typeof GM!=='undefined'&&GM.on)&&!(typeof LENTE!=='undefined'&&LENTE.on))return{lat:u.lat,lon:u.lon};}return _zmPosP1b.apply(this,arguments);};
+/* zombie e casse: ricaricati quando ti sposti di 150 m (anche lontano dalle tue case) */
+zEvery(()=>{if(!S.user||document.hidden||typeof zmLoad!=='function')return;const p=zmPos();if(!p)return;const q=VMP.zmP;
+  if(!q||trM(q.lat,q.lon,p.lat,p.lon)>150){VMP.zmP={lat:p.lat,lon:p.lon};try{if(typeof ZM!=='undefined')ZM.t=0;zmLoad(true);}catch(e){}}},5000,'zombie-dove-sei');
+/* 🔎 la ricerca non toglie più il 3D: tiene inclinazione e direzione, e non "rimpicciolisce" per i posti vicini */
+cercaVola=function(lat,lon,zoom){const lm=window.__mf;if(!lm||!lm.map)return;const m=lm.map;try{const c=m.getCenter();const km=trM(c.lat,c.lng,lat,lon)/1000;
+  const o={center:[lon,lat],zoom:Math.max(16,zoom||17),pitch:Math.max(m.getPitch(),document.querySelector('.lm-3d.on')?50:0),bearing:m.getBearing()};
+  if(km<40)m.easeTo(Object.assign(o,{duration:900}));else m.flyTo(Object.assign(o,{duration:km>300?3500:2200,essential:true}));}catch(e){}};
+/* 🗺️ Portami lì anche dentro la pagina della casa */
+const _houseSheetP1b=houseSheet;houseSheet=async function(h){const r=await _houseSheetP1b.apply(this,arguments);
+  try{const b=document.querySelector('#sheet.open .sheet-b');if(b&&h&&h.lat!=null&&!b.querySelector('[data-mvcasa]')){
+    b.insertAdjacentHTML('afterbegin','<button class="btn wide ghost p1portami" data-mvcasa>🗺️ Portami lì sulla mappa</button>');
+    b.querySelector('[data-mvcasa]').onclick=()=>mvPortami(myHouses().find(x=>x.bid===h.bid)||h);}}catch(e){}return r;};
 </script>

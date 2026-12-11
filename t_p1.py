@@ -124,7 +124,7 @@ async def main():
 
         # ===== 5. Cerca
         await pg.evaluate("()=>cercaLuogo()");await pg.wait_for_timeout(400)
-        await pg.fill('#cercaIn','Farmac');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(1200)
+        await pg.fill('#cercaIn','Farmac');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(4000)
         r=await pg.evaluate("()=>[...document.querySelectorAll('#sheet.open [data-cercar]')].map(b=>b.textContent.replace(/\\s+/g,' '))")
         chk(len(r)==2 and 'Farmacia' in r[0] and 'da te' in r[0],'nome parziale «Farmac»: 2 farmacie (omonimo doppio tolto), categoria e distanza «da te»: '+str(r)[:160])
         chk('Monzambano' in r[1] and 'Volta' in r[0],'omonimi distinti dalla città e ordinati per distanza')
@@ -137,10 +137,10 @@ async def main():
         await pg.evaluate("()=>document.querySelector('[data-crcat=\"ferramenta\"]').click()");await pg.wait_for_timeout(1200)
         r=await pg.evaluate("()=>[...document.querySelectorAll('#sheet.open [data-cercar]')].map(b=>b.textContent.replace(/\\s+/g,' '))")
         chk(len(r)==2 and 'Ferramenta Rossi' in r[0] and 'senza nome' in r[1],'categoria Ferramenta: attività vere intorno, con distanza: '+str(r)[:120])
-        await pg.fill('#cercaIn','zzzz');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(1000)
-        chk('Nessun risultato' in await pg.evaluate("()=>document.querySelector('#sheet.open [data-cercares]').textContent"),'nessun risultato: messaggio chiaro')
+        await pg.fill('#cercaIn','zzzz');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(4000)
+        t0=await pg.evaluate("()=>document.querySelector('#sheet.open [data-cercares]').textContent");chk('Nessun risultato' in t0,'nessun risultato: messaggio chiaro: '+t0[:120])
         stato['photon']='giu';stato['ovp']='giu';stato['nom']='giu'
-        await pg.fill('#cercaIn','Farmacia Comunale');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(1200)
+        await pg.fill('#cercaIn','Farmacia Comunale');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(5000)
         chk('non disponibile' in await pg.evaluate("()=>document.querySelector('#sheet.open [data-cercares]').textContent"),'servizio giù: «Ricerca non disponibile»')
         stato['photon']='ok';stato['ovp']='ok';stato['nom']='ok'
         await ctx.clear_permissions()
