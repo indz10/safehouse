@@ -16,7 +16,7 @@ async def main():
         await pg.wait_for_timeout(3000);await pg.evaluate("()=>closeSheet()")
         # lontano dalle mie case (Parigi): la Lente funziona lo stesso
         await pg.evaluate("()=>lenteOpen()");await pg.wait_for_timeout(1500)
-        await pg.evaluate("()=>{LENTE.pos={lat:48.8566,lon:2.3522};LENTE.gps=true;LENTE.acc=10;leLoad(true)}");await pg.wait_for_timeout(1500)
+        await pg.evaluate("()=>{LENTE.pos={lat:48.8566,lon:2.3522};LENTE.gps=true;LENTE.acc=10;window.__EVQ=null;LE.busy=false;leLoad(true)}");await pg.wait_for_timeout(1500)
         print('mirino:',await pg.evaluate("()=>!!document.querySelector('.lnret,.lnaim')"))
         print('eventi chiesti dove sono:',await pg.evaluate("()=>[(window.__EQ||{}).p_lat,(window.__EQ||{}).p_lon]"))
         print('eventi in alto:',await pg.evaluate("()=>[...document.querySelectorAll('.lnevt')].map(e=>e.textContent)"))

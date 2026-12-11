@@ -23,6 +23,11 @@ const VMP={mode:'ord',vis:null,vista:null,map:null,mosso:false,asked:false,neg:f
 const ZRB={sig:''};
 const CN={m:{},t:0,loc:{},busy:false};
 const rpcNome=a=>String(a&&a[0]||'');
+/* Nominatim chiede al massimo una richiesta al secondo: tutte le chiamate dell'app vanno in fila (anche quelle dei moduli di prima) */
+(()=>{if(!window.fetch||window.fetch.__nom)return;const of=window.fetch.bind(window);let coda=Promise.resolve(),ult=0;
+  const f=function(u){const url=typeof u==='string'?u:(u&&u.url)||'';if(!/nominatim\.openstreetmap\.org/.test(url))return of.apply(window,arguments);const a=arguments;
+    const p=coda.then(()=>new Promise(r=>setTimeout(r,Math.max(0,1100-(Date.now()-ult))))).then(()=>{ult=Date.now();return of.apply(window,a);});coda=p.catch(()=>{});return p;};
+  f.__nom=1;window.fetch=f;})();
 
 /* ---------- 🔋 2) energia nella barra ---------- */
 function zrEn(){const d=(typeof SUP!=='undefined'&&SUP.d)||null;if(!d||d.energia==null)return null;
@@ -189,6 +194,21 @@ async function crCategoria(cat,rif,km){const c=CR_CAT.find(x=>x[0]===cat);if(!c|
   return(E||[]).map(e=>{const t=e.tags||{};const la=e.lat!=null?e.lat:e.center&&e.center.lat,lo=e.lon!=null?e.lon:e.center&&e.center.lon;
     return{n:t.name||t.brand||c[2]+' senza nome',cat:c[2],d:[t['addr:street']?t['addr:street']+(t['addr:housenumber']?' '+t['addr:housenumber']:''):'',t['addr:city']||''].filter(Boolean).join(', '),lat:+la,lon:+lo,poi:true,id:e.type+e.id,z:18};})
     .filter(r=>isFinite(r.lat)&&isFinite(r.lon));}
+/* Nominatim nella zona (5 km circa), per nome o per tipo di attività */
+const CR_NOM={farmacia:'pharmacy',ferramenta:'hardware',supermercato:'supermarket',bar:'bar',distributore:'fuel',ospedale:'hospital',ristorante:'restaurant',panetteria:'bakery'};
+async function crNom(par,rif,dd){if(!rif)return[];const d=dd||.05,k=d/Math.max(.2,Math.cos(rif.lat*Math.PI/180));
+  const u=`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&addressdetails=1&bounded=1&viewbox=${rif.lon-k},${rif.lat+d},${rif.lon+k},${rif.lat-d}&${par}`;
+  const r=await fetch(u,{signal:trSig(9000)});if(!r.ok)throw new Error('HTTP '+r.status);const D=await r.json();
+  return(D||[]).filter(x=>x.name).map(x=>{const a=x.address||{};const poi=/amenity|shop|tourism|leisure|craft|healthcare/.test(x.category||'');
+    return{n:x.name,cat:CR_TIPO[x.type]||(poi?'Attività':'Luogo'),d:[a.road?a.road+(a.house_number?' '+a.house_number:''):'',a.city||a.town||a.village||''].filter(Boolean).join(', '),lat:+x.lat,lon:+x.lon,poi,id:(x.osm_type||'')[0]+(x.osm_id||''),z:poi?18:16};}).filter(r=>isFinite(r.lat));}
+const crNomZona=(q,rif)=>crNom('q='+encodeURIComponent(q),rif);
+const crTempo=(p,ms)=>Promise.race([p,new Promise((_,ko)=>setTimeout(()=>ko(new Error('tempo scaduto')),ms))]);
+async function crNomCat(k,rif,dd){const t=CR_NOM[k];if(!t)return[];const c=CR_CAT.find(x=>x[0]===k);return(await crNom('amenity='+encodeURIComponent(t),rif,dd)).map(x=>Object.assign(x,{cat:c?c[2]:x.cat,poi:true}));}
+/* Overpass: nome scritto anche solo in parte, entro 5 km */
+async function crOvpNome(q,rif){if(!rif||q.length<3)return[];const re=q.replace(/[\\^$.*+?()[\]{}|"]/g,' ').trim();if(re.length<3)return[];
+  const E=await trOverpass(`[out:json][timeout:15];nwr["name"~"${re}",i](around:5000,${rif.lat},${rif.lon});out center 30;`,15000);
+  return(E||[]).map(e=>{const t=e.tags||{};const la=e.lat!=null?e.lat:e.center&&e.center.lat,lo=e.lon!=null?e.lon:e.center&&e.center.lon;const ty=t.amenity||t.shop||t.tourism||t.leisure||'';
+    return{n:t.name,cat:CR_TIPO[ty]||(ty?'Attività':'Luogo'),d:[t['addr:street']?t['addr:street']+(t['addr:housenumber']?' '+t['addr:housenumber']:''):'',t['addr:city']||''].filter(Boolean).join(', '),lat:+la,lon:+lo,poi:!!ty,id:e.type[0]+e.id,z:18};}).filter(r=>r.n&&isFinite(r.lat));}
 function crOrdina(R,rif){R.forEach(r=>{r.m=rif?trM(rif.lat,rif.lon,r.lat,r.lon):null;});
   /* omonimi: stessa attività due volte (stesso id o stesso nome a meno di 30 m) → una sola */
   const out=[];R.forEach(r=>{if(!out.some(x=>(r.id&&x.id===r.id)||(x.n===r.n&&trM(x.lat,x.lon,r.lat,r.lon)<30)))out.push(r);});
@@ -219,14 +239,16 @@ cercaLuogo=function(){let ult=[];try{ult=JSON.parse(localStorage.getItem(CERCA_K
     const vai=async()=>{const q=inp.value.trim();if(q.length<2){inp.focus();return;}box.innerHTML='<p class="muted"><span class="spin"></span> Cerco…</p>';const rif=crRif();
       /* parola di una categoria (es. "farmacia"): attività di quella categoria intorno */
       const cat=CR_CAT.find(c=>c[0]===q.toLowerCase()||c[2].toLowerCase()===q.toLowerCase());if(cat)return perCat(cat[0]);
-      let R=null,errs=[];try{R=await crPhoton(q,rif);}catch(e){errs.push('Photon: '+(e.message||e));}
-      if(!R||!R.length){try{const N=await cercaNominatim(q);if(N.length)R=N.map(x=>Object.assign(x,{cat:'Luogo'}));}catch(e){errs.push('Nominatim: '+(e.message||e));}}
-      if(!R&&errs.length){box.innerHTML=`<p class="muted">🔌 Ricerca non disponibile adesso: controlla la connessione e riprova.</p><p class="muted" style="font-size:11.5px">(${esc(errs.join(' · '))})</p>`;return;}
+      /* tre fonti insieme (stessi dati di OpenStreetMap): Photon (anche in parte, tutto il mondo), Nominatim nella zona, Overpass per nome nella zona */
+      let R=[],errs=[];const F=[['Photon',crTempo(crPhoton(q,rif),9000)],['Nominatim',crTempo(crNomZona(q,rif),9000)],['Overpass',crTempo(crOvpNome(q,rif),9000)]];
+      (await Promise.allSettled(F.map(f=>f[1]))).forEach((x,i)=>{if(x.status==='fulfilled')R=R.concat(x.value||[]);else errs.push(F[i][0]+': '+((x.reason&&x.reason.message)||x.reason));});
+      if(!R.length){try{const N=await cercaNominatim(q);if(N.length)R=N.map(x=>Object.assign(x,{cat:'Luogo'}));}catch(e){errs.push('Nominatim: '+(e.message||e));}}
+      if(!R.length&&errs.length>=3){box.innerHTML=`<p class="muted">🔌 Ricerca non disponibile adesso: controlla la connessione e riprova.</p><p class="muted" style="font-size:11.5px">(${esc(errs.join(' · '))})</p>`;return;}
       mostra(crOrdina(R||[],rif),rif,'Nessun risultato: prova con meno lettere, il nome della città o una categoria qui sopra.');};
     const perCat=async k=>{const rif=crRif();const c=CR_CAT.find(x=>x[0]===k);card.querySelectorAll('[data-crcat]').forEach(b=>b.classList.toggle('on',b.dataset.crcat===k));
       if(!rif){box.innerHTML='<p class="muted">Serve un punto di partenza: tocca «Geolocalizzami» o sposta la mappa.</p>';return;}
       box.innerHTML=`<p class="muted"><span class="spin"></span> Cerco ${esc(c[2].toLowerCase())} ${esc(rif.da)}…</p>`;
-      try{let R=await crCategoria(k,rif,3);if(R.length<3)R=await crCategoria(k,rif,10);mostra(crOrdina(R,rif).slice(0,25),rif,`Nessun${c[2].endsWith('a')?'a':''} ${esc(c[2].toLowerCase())} entro 10 km ${esc(rif.da)} (o la mappa qui è incompleta).`);}
+      try{let R;try{R=await crTempo(crCategoria(k,rif,3),12000);if(R.length<3)R=await crTempo(crCategoria(k,rif,10),12000);}catch(e){R=await crNomCat(k,rif,.015);if(R.length<3)R=R.concat(await crNomCat(k,rif,.05));}mostra(crOrdina(R,rif).slice(0,25),rif,`Nessun${c[2].endsWith('a')?'a':''} ${esc(c[2].toLowerCase())} entro 10 km ${esc(rif.da)} (o la mappa qui è incompleta).`);}
       catch(e){box.innerHTML=`<p class="muted">🔌 Il servizio delle attività non risponde: riprova fra poco o cerca per nome.</p>`;}};
     card.querySelector('[data-cercavai]').onclick=vai;inp.onkeydown=e=>{if(e.key==='Enter')vai();};
     card.querySelectorAll('[data-crcat]').forEach(b=>b.onclick=()=>perCat(b.dataset.crcat));
@@ -311,4 +333,32 @@ function fdPulisci(){openSheet('🗑️ Elimina notifiche vecchie',`<p style="fo
 zEvery(()=>{try{if(S.tab!=='social'||!S.user)return;const l=document.querySelector('.fdel');if(!l)return;const box=l.closest('.scard,.card,section')||l.parentElement.parentElement;
   if(!box||box.querySelector('[data-fdclean]'))return;box.insertAdjacentHTML('beforeend','<button class="btn small ghost" data-fdclean style="margin-top:8px">🗑️ Elimina notifiche vecchie</button>');
   box.querySelector('[data-fdclean]').onclick=fdPulisci;}catch(e){}},1500,'bacheca-pulisci');
+/* ---------- correzioni dopo la prova sull'iPhone ---------- */
+/* 📍 GPS: sull'iPhone la domanda "permesso già dato?" spesso non risponde "granted" anche quando lo è,
+   quindi dopo la prima posizione riuscita si segue sempre il GPS (watchPosition) senza chiederlo più;
+   la prima posizione può essere poco precisa: per centrare la mappa basta ± 1,5 km, per giocare servono ± 200 m. */
+function mvSegui(){if(VMP.watch!=null||!navigator.geolocation)return;
+  try{VMP.watch=navigator.geolocation.watchPosition(p=>{const g={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy||9999,t:Date.now()};VMP.ult=g;
+      if(g.acc<200)try{F78.gps=g;}catch(e){}mvPosInvia(g);},e=>{if(e&&e.code===1){VMP.neg=true;VMP.err='negato';mvPosStop();try{navigator.geolocation.clearWatch(VMP.watch);}catch(x){}VMP.watch=null;}},
+    {enableHighAccuracy:true,maximumAge:30000,timeout:30000});}catch(e){}}
+const _mvChiediP1b=mvChiedi;mvChiedi=async function(forza){const g=await _mvChiediP1b.apply(this,arguments);if(g){VMP.ult=g;mvSegui();}return g;};
+const _mvGpsP1b=mvGps;
+/* per la vista basta una posizione anche meno precisa (l'ultima del GPS, fresca di 5 minuti) */
+function mvGpsVista(){const g=_mvGpsP1b();if(g)return g;const u=VMP.ult;return u&&Date.now()-u.t<5*60e3&&u.acc<1500?u:null;}
+mvSuMe=function(anim){const lm=window.__mf;if(!lm||!lm.map)return false;const g=mvGpsVista();if(!g)return false;const z=lm.map.getZoom();mvVai(lm.map,{c:[g.lon,g.lat],z:z<15?16:z},anim);return true;};
+/* all'avvio: se il permesso c'è già (o la richiesta va a buon fine) si segue il GPS; zombie e casse intorno a dove sei */
+zEvery(()=>{if(!S.user||document.hidden||VMP.watch!=null||VMP.neg||VMP.av)return;VMP.av=1;mvChiedi(false).then(g=>{VMP.av=0;if(!g)VMP.avT=Date.now();});},3000,'gps-segui');
+const _zmPosP1b=zmPos;zmPos=function(){const g=mvGps();if(!g){const u=VMP.ult;if(u&&Date.now()-u.t<5*60e3&&u.acc<300&&!(typeof GM!=='undefined'&&GM.on)&&!(typeof LENTE!=='undefined'&&LENTE.on))return{lat:u.lat,lon:u.lon};}return _zmPosP1b.apply(this,arguments);};
+/* zombie e casse: ricaricati quando ti sposti di 150 m (anche lontano dalle tue case) */
+zEvery(()=>{if(!S.user||document.hidden||typeof zmLoad!=='function')return;const p=zmPos();if(!p)return;const q=VMP.zmP;
+  if(!q||trM(q.lat,q.lon,p.lat,p.lon)>150){VMP.zmP={lat:p.lat,lon:p.lon};try{if(typeof ZM!=='undefined')ZM.t=0;zmLoad(true);}catch(e){}}},5000,'zombie-dove-sei');
+/* 🔎 la ricerca non toglie più il 3D: tiene inclinazione e direzione, e non "rimpicciolisce" per i posti vicini */
+cercaVola=function(lat,lon,zoom){const lm=window.__mf;if(!lm||!lm.map)return;const m=lm.map;try{const c=m.getCenter();const km=trM(c.lat,c.lng,lat,lon)/1000;
+  const o={center:[lon,lat],zoom:Math.max(16,zoom||17),pitch:Math.max(m.getPitch(),document.querySelector('.lm-3d.on')?50:0),bearing:m.getBearing()};
+  if(km<40)m.easeTo(Object.assign(o,{duration:900}));else m.flyTo(Object.assign(o,{duration:km>300?3500:2200,essential:true}));}catch(e){}};
+/* 🗺️ Portami lì anche dentro la pagina della casa */
+const _houseSheetP1b=houseSheet;houseSheet=async function(h){const r=await _houseSheetP1b.apply(this,arguments);
+  try{const b=document.querySelector('#sheet.open .sheet-b');if(b&&h&&h.lat!=null&&!b.querySelector('[data-mvcasa]')){
+    b.insertAdjacentHTML('afterbegin','<button class="btn wide ghost p1portami" data-mvcasa>🗺️ Portami lì sulla mappa</button>');
+    b.querySelector('[data-mvcasa]').onclick=()=>mvPortami(myHouses().find(x=>x.bid===h.bid)||h);}}catch(e){}return r;};
 </script>

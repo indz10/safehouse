@@ -3,7 +3,7 @@ import os;D=os.path.dirname(os.path.abspath(__file__))  # cartella del repositor
 # energia nella barra, rientro dall'arena (vista uguale, una volta), mappa da dove sei / Portami lì / Torna da me,
 # nomi delle case, Cerca (Geolocalizzami, nome, categoria, distanza, segnaposto, errori), "Cosa conta nella %",
 # numeri rossi, scheda evento (Lente / Invia superstite dalla casa scelta), notifica → Lente sull'evento, bacheca.
-import asyncio,sys,json
+import asyncio,sys,json,urllib.parse
 sys.path.insert(0,D)
 from playwright.async_api import async_playwright
 import t_terr
@@ -18,7 +18,7 @@ async def main():
     async with async_playwright() as p:
         br=await p.chromium.launch();ctx=await br.new_context(**p.devices['iPhone 13'],geolocation={'latitude':45.3210,'longitude':10.6590,'accuracy':15},permissions=['geolocation'])
         pg=await ctx.new_page();E=[];pg.on('pageerror',lambda e:E.append(str(e)[:200]))
-        stato={'photon':'ok','ovp':'ok'}
+        stato={'photon':'ok','ovp':'ok','nom':'ok'}
         async def rete(route):
             u=route.request.url
             if 'photon.komoot.io' in u:
@@ -26,8 +26,11 @@ async def main():
                 return await route.fulfill(status=200,content_type='application/json',body=json.dumps(PHOTON if 'Farmac' in u or 'farm' in u else {'features':[]}))
             if 'interpreter' in u:
                 if stato['ovp']=='giu': return await route.abort()
-                return await route.fulfill(status=200,content_type='application/json',body=json.dumps(OVP))
-            if 'nominatim' in u: return await route.fulfill(status=200,content_type='application/json',body='[]')
+                q=urllib.parse.unquote_plus(route.request.post_data or '')
+                return await route.fulfill(status=200,content_type='application/json',body=json.dumps(OVP if 'shop' in q else {'elements':[]}))
+            if 'nominatim' in u:
+                if stato['nom']=='giu': return await route.abort()
+                return await route.fulfill(status=200,content_type='application/json',body='[]')
             return await t_terr.route(route)
         await pg.route('**/*',rete);await pg.add_init_script(path=D+'/sb_mock.js');await pg.add_init_script(path=D+'/ml_stub.js');await pg.add_init_script('window.__noHello=1')
         await pg.goto('file://'+D+'/app.html');await pg.wait_for_timeout(800)
@@ -121,7 +124,7 @@ async def main():
 
         # ===== 5. Cerca
         await pg.evaluate("()=>cercaLuogo()");await pg.wait_for_timeout(400)
-        await pg.fill('#cercaIn','Farmac');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(1200)
+        await pg.fill('#cercaIn','Farmac');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(4000)
         r=await pg.evaluate("()=>[...document.querySelectorAll('#sheet.open [data-cercar]')].map(b=>b.textContent.replace(/\\s+/g,' '))")
         chk(len(r)==2 and 'Farmacia' in r[0] and 'da te' in r[0],'nome parziale «Farmac»: 2 farmacie (omonimo doppio tolto), categoria e distanza «da te»: '+str(r)[:160])
         chk('Monzambano' in r[1] and 'Volta' in r[0],'omonimi distinti dalla città e ordinati per distanza')
@@ -134,12 +137,12 @@ async def main():
         await pg.evaluate("()=>document.querySelector('[data-crcat=\"ferramenta\"]').click()");await pg.wait_for_timeout(1200)
         r=await pg.evaluate("()=>[...document.querySelectorAll('#sheet.open [data-cercar]')].map(b=>b.textContent.replace(/\\s+/g,' '))")
         chk(len(r)==2 and 'Ferramenta Rossi' in r[0] and 'senza nome' in r[1],'categoria Ferramenta: attività vere intorno, con distanza: '+str(r)[:120])
-        await pg.fill('#cercaIn','zzzz');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(1000)
-        chk('Nessun risultato' in await pg.evaluate("()=>document.querySelector('#sheet.open [data-cercares]').textContent"),'nessun risultato: messaggio chiaro')
-        stato['photon']='giu'
-        await pg.fill('#cercaIn','Farmacia Comunale');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(1200)
+        await pg.fill('#cercaIn','zzzz');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(4000)
+        t0=await pg.evaluate("()=>document.querySelector('#sheet.open [data-cercares]').textContent");chk('Nessun risultato' in t0,'nessun risultato: messaggio chiaro: '+t0[:120])
+        stato['photon']='giu';stato['ovp']='giu';stato['nom']='giu'
+        await pg.fill('#cercaIn','Farmacia Comunale');await pg.evaluate("()=>document.querySelector('[data-cercavai]').click()");await pg.wait_for_timeout(5000)
         chk('non disponibile' in await pg.evaluate("()=>document.querySelector('#sheet.open [data-cercares]').textContent"),'servizio giù: «Ricerca non disponibile»')
-        stato['photon']='ok'
+        stato['photon']='ok';stato['ovp']='ok';stato['nom']='ok'
         await ctx.clear_permissions()
         await pg.evaluate("()=>{F78.gps=null;navigator.geolocation.getCurrentPosition=(ok,ko)=>ko({code:1});navigator.permissions.query=async()=>({state:'denied'});}")
         await pg.evaluate("()=>document.querySelector('[data-crgeo]').click()");await pg.wait_for_timeout(600)
