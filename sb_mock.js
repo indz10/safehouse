@@ -2,6 +2,18 @@ window.__W={wallet:{mattoni:1000,lifetime:1000,last:Date.now()-36*3600e3},b:{},h
 window.__mockSB={rpc:async(fn,a)=>{const M=__W;if(fn==='world_quote'&&M.qhome)return{data:M.qhome,error:null};if(fn==='world_quote'&&window.__QAPP)return{data:Object.assign({status:'owned',price:200,can:true,why:'',owner_nick:'gina',level:1,value:0,mattoni:M.wallet.mattoni,wlevel:3,owned:1,max:3,radius_km:20000,dist_km:0.2,up_cost:150,condo:true,appart:true,appart_n:2,appart_max:8,appartamenti:[{nick:'gina',level:2},{nick:'tony',level:1}],griglia:{n:8,piani:4,area:200,stima:false},abitanti:1,celle:[{t:'abita',nick:null,mio:false},{t:'comprato',nick:'gina',mio:false},{t:'comprato',nick:'tony',mio:false}]},window.__QAPP),error:null};if(fn==='world_buy'&&window.__QAPP){window.__QBUY=a;return{data:{ok:true,msg:'Appartamento comprato: siete vicini e alleati',price:200,appart:true,bid:a.p_bid+'~a3'},error:null};}const lvl=1+Math.floor(Math.sqrt(M.wallet.lifetime/100));const price=200;
   const st=(bid)=>{const h=M.homes[bid];const b=M.b[bid];if(h==='me-home')return'myhome';if(h)return'home';if(b&&b.owner==='me')return'mine';if(b&&b.owner)return'owned';return'free';};
   switch(fn){
+  case'world_case_nomi':return{data:Object.entries(window.__CN||{}).map(([bid,r])=>Object.assign({bid},r)),error:null};
+  case'world_casa_nome_set':{const C=window.__CN=window.__CN||{};const n=String(a.p_nome||'').trim().slice(0,32)||null;C[a.p_bid]=Object.assign({},C[a.p_bid]||{},{nome:n});return{data:{ok:true,bid:a.p_bid,nome:n,msg:n?'🏷️ Ora si chiama «'+n+'»':'🏷️ Nome tolto'},error:null};}
+  case'world_casa_localita_set':{const C=window.__CN=window.__CN||{};C[a.p_bid]=Object.assign({},C[a.p_bid]||{},{localita:a.p_loc});return{data:{ok:true},error:null};}
+  case'world_posizione_set':(window.__POS=window.__POS||[]).push(a);return{data:a.p_acc>100?{ok:false,motivo:'impreciso'}:{ok:true,avvisi:0},error:null};
+  case'world_posizione_cancella':window.__POSDEL=(window.__POSDEL||0)+1;return{data:{ok:true},error:null};
+  case'world_evento_info':{const E=(window.__EVT||[]).find(x=>String(x.id)===String(a.p_id));if(!E)return{data:{ok:false,msg:'Evento non trovato'},error:null};
+    const m=a.p_lat!=null?Math.round(Math.hypot((a.p_lat-E.lat)*111000,(a.p_lon-E.lon)*78000)):null;
+    return{data:Object.assign({},E,{ok:true,attivo:true,gente:E.gente||0,molt:1.2,raggio:8,energia:6,qui_m:m,qui_max:75,qui_ok:m!=null&&m<=75,
+      case:window.__EVCASE||[{bid:'me-home',nome:'Rifugio Volta · Volta Mantovana',km:0.6,copre:true},{bid:'b9',nome:'Casa 1',km:3.4,copre:true},{bid:'b10',nome:'Covo Tokyo · Tokyo',km:9700,copre:false}]}),error:null};}
+  case'world_evento_azione_da':(window.__EVDA=window.__EVDA||[]).push(a);return{data:{ok:true,msg:'🎒 Partito da '+a.p_casa+': hai preso la tua parte'},error:null};
+  case'world_feed_nascondi':(window.__FDEL=window.__FDEL||[]).push(a.p_id);return{data:{ok:true,msg:'🗑️ Tolta'},error:null};
+  case'world_feed_pulisci':window.__FPUL=a;return{data:{ok:true,tolte:3,msg:'🗑️ Tolte 3 notifiche vecchie'},error:null};
   case'world_allies':return{data:[{user_id:'u2',nick:'giangy',wlevel:2,dist_km:3,coinq:false},{user_id:'u5',nick:'vicina',wlevel:3,dist_km:0,coinq:true}],error:null};
   case'world_loans':return{data:M.loan?[{dir:'dato',nick:'giangy',amount:50,left_due:50,due_at:new Date(Date.now()+3*864e5).toISOString()}]:[],error:null};
   case'world_gifts_in':return{data:M.gift_done?[]:[{id:7,kind:'monete',amount:120,nick:'giangy'},{id:8,kind:'gemme',amount:3,nick:'giangy'}],error:null};

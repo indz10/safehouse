@@ -934,6 +934,16 @@ CREATE FUNCTION public.w_attivita(p_user uuid) RETURNS integer
   where l.user_id = p_user and l.created_at > now() - interval '30 days'; $$;
 
 --
+-- Name: w_avvisi_cfg(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_avvisi_cfg() RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select jsonb_build_object('casa_km', 3, 'vicino_m', 1000, 'pos_min', 30, 'pos_acc_m', 100, 'lente_m', 60, 'lente_acc_max', 30,
+    'molt_min', 0.8, 'molt_max', 1.4); $$;
+
+--
 -- Name: w_azione(uuid, text, double precision, double precision, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1250,6 +1260,19 @@ begin
 end $$;
 
 --
+-- Name: w_casa_etichetta(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_casa_etichetta(p_user uuid, p_bid text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(n.nome, case when exists (select 1 from public.world_homes h where h.user_id = p_user and h.building_id = p_bid)
+                               then 'Casa tua' else 'Casa comprata' end)
+         || coalesce(' · ' || n.localita, '')
+  from (select 1) x left join public.world_case_nomi n on n.user_id = p_user and n.bid = p_bid; $$;
+
+--
 -- Name: w_casa_extra(text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1281,6 +1304,17 @@ begin
   get diagnostics n = row_count;
   return n;
 end $$;
+
+--
+-- Name: w_casa_mia(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_casa_mia(p_user uuid, p_bid text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select exists (select 1 from public.world_homes where user_id = p_user and building_id = p_bid)
+      or exists (select 1 from public.world_buildings where owner = p_user and building_id = p_bid); $$;
 
 --
 -- Name: w_casa_pt(uuid, text); Type: FUNCTION; Schema: public; Owner: -
@@ -1344,6 +1378,17 @@ CREATE FUNCTION public.w_case_possedute(p_user uuid) RETURNS TABLE(bid text)
   select h.building_id from public.world_homes h where h.user_id = p_user and h.status in ('home','pending')
   union
   select b.building_id from public.world_buildings b where b.owner = p_user; $$;
+
+--
+-- Name: w_case_tutte(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_case_tutte() RETURNS TABLE(user_id uuid, bid text, lat double precision, lon double precision)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select h.user_id, h.building_id, h.lat, h.lon from public.world_homes h
+  union all select b.owner, b.building_id, b.lat, b.lon from public.world_buildings b where b.owner is not null; $$;
 
 --
 -- Name: w_cella(double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
@@ -1809,6 +1854,46 @@ CREATE FUNCTION public.w_esploratori_max(p_user uuid) RETURNS integer
        * (public.w_squadra_cfg()->>'esploratori_livello')::int; $$;
 
 --
+-- Name: w_eventi_avvisa(bigint, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_eventi_avvisa(p_evento bigint, p_user uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare c jsonb := public.w_avvisi_cfg(); ck numeric := (c->>'casa_km')::numeric; vm numeric := (c->>'vicino_m')::numeric;
+  e record; u record; n int := 0; dla double precision; dlo double precision;
+begin
+  for e in select * from public.world_eventi ev where ev.stato = 'attivo' and ev.end_at > now() and (p_evento is null or ev.id = p_evento) loop
+    dla := ck / 111.0; dlo := ck / (111.0 * greatest(0.1, cos(radians(e.lat))));
+    for u in
+      with ca as (
+        select t.user_id, t.bid, public.w_km(e.lat, e.lon, t.lat, t.lon) as km from public.w_case_tutte() t
+        where t.lat between e.lat - dla and e.lat + dla and t.lon between e.lon - dlo and e.lon + dlo
+          and (p_user is null or t.user_id = p_user)),
+      cc as (select user_id, string_agg(public.w_casa_etichetta(user_id, bid), ' + ' order by km) as case_txt, count(*) as n
+             from ca where km <= ck group by user_id),
+      po as (select p.user_id, round(public.w_km(e.lat, e.lon, p.lat, p.lon) * 1000)::int as m from public.world_posizioni p
+             where p.at > now() - make_interval(mins => (c->>'pos_min')::int) and p.acc <= (c->>'pos_acc_m')::numeric
+               and (p_user is null or p.user_id = p_user)
+               and p.lat between e.lat - 0.0095 and e.lat + 0.0095 and p.lon between e.lon - 0.0095 / greatest(0.1, cos(radians(e.lat))) and e.lon + 0.0095 / greatest(0.1, cos(radians(e.lat))))
+      select coalesce(cc.user_id, po.user_id) as user_id, cc.case_txt, coalesce(cc.n, 0) as n, case when po.m <= vm then po.m end as m
+      from cc full join po on po.user_id = cc.user_id
+      where cc.user_id is not null or po.m <= vm
+    loop
+      insert into public.world_eventi_avvisi(user_id, evento_id, case_n, vicino_m) values (u.user_id, e.id, u.n, u.m)
+        on conflict do nothing;
+      continue when not found;
+      insert into public.world_feed(kind, actor, target, info)
+        values ('evento', null, u.user_id, e.kind || '|' || e.id || '|v2|' || coalesce(u.case_txt, '') || '|' || coalesce(u.m::text, '')
+                || '|' || floor(extract(epoch from e.end_at))::bigint);
+      n := n + 1;
+    end loop;
+  end loop;
+  return n;
+end $$;
+
+--
 -- Name: w_eventi_tick(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1816,49 +1901,60 @@ CREATE FUNCTION public.w_eventi_tick() RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare c record; h record; sp record; k text; r numeric; t numeric; la double precision; lo double precision; nid bigint; nuovi int := 0; att int; dur int; nm text;
+declare c record; cf jsonb := public.w_avvisi_cfg(); nuovi int := 0; nid bigint;
 begin
   update public.world_eventi set stato = 'finito' where stato = 'attivo' and end_at <= now();
   for c in
-    select public.w_cella(hm.lat, hm.lon) as cella, count(*) as n
-    from public.world_homes hm join public.profili_pubblici p on p.user_id = hm.user_id
-    where p.seen_at > now() - interval '3 days'
-    group by 1 order by random() limit 200
+    select x.cella, count(distinct x.user_id) as n, bool_or(x.giro) as giro,
+           (array_agg(x.lat || ',' || x.lon order by random()))[1] as pt
+    from (select public.w_cella(t.lat, t.lon) as cella, t.lat, t.lon, t.user_id, false as giro from public.w_case_tutte() t
+          union all
+          select public.w_cella(p.lat, p.lon), p.lat, p.lon, p.user_id, true from public.world_posizioni p
+          where p.at > now() - make_interval(mins => (cf->>'pos_min')::int) and p.acc <= (cf->>'pos_acc_m')::numeric) x
+    group by x.cella order by random() limit 300
   loop
-    continue when exists (select 1 from public.world_eventi e where e.cella = c.cella and (e.stato = 'attivo' or e.start_at > now() - interval '40 minutes'));
-    select hm.lat, hm.lon into h from public.world_homes hm join public.profili_pubblici p on p.user_id = hm.user_id
-      where p.seen_at > now() - interval '3 days' and public.w_cella(hm.lat, hm.lon) = c.cella order by random() limit 1;
-    continue when h.lat is null;
-    r := random();
-    select s.id, s.name, s.lat, s.lon into sp from public.sponsors s
-      where s.active and s.lat is not null and public.w_km(h.lat, h.lon, s.lat, s.lon) < 3 order by random() limit 1;
-    k := case when sp.id is not null and r < 0.12 then 'sponsor' when r < 0.26 then 'cassa' when r < 0.36 then 'lancio' when r < 0.46 then 'auto'
-              when r < 0.56 then 'farmacia' when r < 0.66 then 'salva' when r < 0.74 then 'scorta' when r < 0.84 then 'cani' when r < 0.93 then 'nido' else 'orda' end;
-    if k = 'sponsor' then la := sp.lat; lo := sp.lon;
-    else
-      t := random() * 2 * pi(); r := 0.3 + random() * 1.2;
-      la := h.lat + r * cos(t) / 111.0; lo := h.lon + r * sin(t) / (111.0 * cos(radians(h.lat)));
-    end if;
-    dur := case k when 'nido' then 60 when 'orda' then 90 when 'sponsor' then 45 when 'lancio' then 40 else 30 end;
-    att := least(80, 20 + 10 * c.n::int);
-    att := case k when 'cani' then greatest(12, round(att * 0.6)::int) when 'orda' then least(200, att * 2) else att end;
-    nm := case k when 'cassa' then '📦 Rifornimento caduto' when 'lancio' then '🚁 Lancio dall’elicottero' when 'auto' then '🚗 Auto abbandonata'
-               when 'farmacia' then '💊 Farmacia aperta' when 'salva' then '🚑 Superstite ferito' when 'scorta' then '🚐 Famiglia da scortare'
-               when 'cani' then '🐕 Branco di cani rabbiosi' when 'nido' then '🧟 Nido di zombie' when 'orda' then '🧟‍♂️ Orda di passaggio'
-               else '⭐ ' || left(sp.name, 40) || ' sotto assedio' end;
-    insert into public.world_eventi(kind, nome, lat, lon, cella, end_at, hp, hp_max, posti, sponsor_id)
-      values (k, nm, la, lo, c.cella, now() + make_interval(mins => dur),
-              case when public.w_evt_stile(k) = 'nido' then att else 0 end, case when public.w_evt_stile(k) = 'nido' then att else 0 end,
-              case k when 'cassa' then 3 when 'lancio' then 5 when 'auto' then 2 when 'farmacia' then 3 else 1 end, case when k = 'sponsor' then sp.id end)
-      returning id into nid;
-    nuovi := nuovi + 1;
-    -- avviso a chi ha una casa entro 3 km (al massimo uno ogni 2 ore)
-    insert into public.world_feed(kind, actor, target, info)
-      select distinct 'evento', null::uuid, hm.user_id, k || '|' || nid from public.world_homes hm
-      where public.w_km(la, lo, hm.lat, hm.lon) < 3
-        and not exists (select 1 from public.world_feed f where f.target = hm.user_id and f.kind = 'evento' and f.created_at > now() - interval '2 hours');
+    nid := public.w_evento_crea(split_part(c.pt, ',', 1)::double precision, split_part(c.pt, ',', 2)::double precision,
+                                case when c.giro then 0.15 else 0.3 end, case when c.giro then 0.6 else 1.5 end, c.n::int);
+    if nid is not null then nuovi := nuovi + 1; end if;
   end loop;
+  perform public.w_eventi_avvisa(null, null);
   return nuovi;
+end $$;
+
+--
+-- Name: w_evento_crea(double precision, double precision, numeric, numeric, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_evento_crea(p_lat double precision, p_lon double precision, p_rmin numeric, p_rmax numeric, p_gente integer) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare sp record; k text; r numeric; t numeric; la double precision; lo double precision; nid bigint; dur int; nm text; att int;
+  cl text := public.w_cella(p_lat, p_lon); c jsonb := public.w_avvisi_cfg(); m numeric;
+begin
+  if exists (select 1 from public.world_eventi e where e.cella = cl and (e.stato = 'attivo' and e.end_at > now() or e.start_at > now() - interval '40 minutes')) then return null; end if;
+  select s.id, s.name, s.lat, s.lon into sp from public.sponsors s
+    where s.active and s.lat is not null and public.w_km(p_lat, p_lon, s.lat, s.lon) < greatest(1, p_rmax) order by random() limit 1;
+  k := public.w_evt_scegli(cl, sp.id is not null);
+  if k = 'sponsor' then la := sp.lat; lo := sp.lon;
+  else t := random() * 2 * pi(); r := p_rmin + random() * (p_rmax - p_rmin);
+       la := p_lat + r * cos(t) / 111.0; lo := p_lon + r * sin(t) / (111.0 * cos(radians(p_lat))); end if;
+  dur := case k when 'nido' then 60 when 'orda' then 90 when 'sponsor' then 45 when 'lancio' then 40 else 30 end;
+  att := least(80, 20 + 10 * greatest(1, coalesce(p_gente, 1)));
+  att := case k when 'cani' then greatest(12, round(att * 0.6)::int) when 'orda' then least(200, att * 2) else att end;
+  -- premi diversi per zona e nel tempo (stessa cella e stessa fascia = stesso moltiplicatore per tutti)
+  m := round(((c->>'molt_min')::numeric + ((c->>'molt_max')::numeric - (c->>'molt_min')::numeric)
+        * (abs(hashtext(cl || ':' || to_char(now() at time zone 'UTC', 'YYYY-MM-DD-HH24'))) % 1000) / 999.0)::numeric, 1);
+  nm := case k when 'cassa' then '📦 Rifornimento caduto' when 'lancio' then '🚁 Lancio dall’elicottero' when 'auto' then '🚗 Auto abbandonata'
+             when 'farmacia' then '💊 Farmacia aperta' when 'salva' then '🚑 Superstite ferito' when 'scorta' then '🚐 Famiglia da scortare'
+             when 'cani' then '🐕 Branco di cani rabbiosi' when 'nido' then '🧟 Nido di zombie' when 'orda' then '🧟‍♂️ Orda di passaggio'
+             else '⭐ ' || left(sp.name, 40) || ' sotto assedio' end;
+  insert into public.world_eventi(kind, nome, lat, lon, cella, end_at, hp, hp_max, posti, sponsor_id, molt)
+    values (k, nm, la, lo, cl, now() + make_interval(mins => dur),
+            case when public.w_evt_stile(k) = 'nido' then att else 0 end, case when public.w_evt_stile(k) = 'nido' then att else 0 end,
+            case k when 'cassa' then 3 when 'lancio' then 5 when 'auto' then 2 when 'farmacia' then 3 else 1 end, case when k = 'sponsor' then sp.id end, m)
+    returning id into nid;
+  return nid;
 end $$;
 
 --
@@ -1904,7 +2000,7 @@ begin
     if n >= e.posti then update public.world_eventi set stato = 'finito' where id = e.id; return json_build_object('ok', false, 'msg', 'Arrivato tardi: è già tutto preso'); end if;
     -- quanto prende chi arriva 1°, 2°, … (per tipo)
     qa := case e.kind when 'lancio' then array[30,22,16,10,6] when 'auto' then array[30,15] when 'farmacia' then array[30,18,10] else array[24,14,8] end;
-    q := qa[least(n + 1, array_length(qa, 1))]; xp := greatest(10, 30 - 10 * n);
+    q := greatest(1, round(qa[least(n + 1, array_length(qa, 1))] * coalesce(e.molt, 1))::int); xp := greatest(10, 30 - 10 * n);
     c1 := case e.kind when 'auto' then 0 when 'farmacia' then 0 when 'lancio' then q / 2 else q end;
     c2 := case e.kind when 'auto' then 0 when 'lancio' then q / 2 else q end;
     c3 := case e.kind when 'farmacia' then 0 else q end;
@@ -1941,7 +2037,7 @@ begin
     update public.world_eventi set stato = 'finito' where id = e.id;
     tot := greatest(1, (select sum(danno) from public.world_eventi_azioni where evento_id = e.id));
     for p in select * from public.world_eventi_azioni where evento_id = e.id loop
-      q := round((10 + 40.0 * p.danno / tot) * case e.kind when 'orda' then 1.5 when 'cani' then 0.7 else 1 end);
+      q := round((10 + 40.0 * p.danno / tot) * case e.kind when 'orda' then 1.5 when 'cani' then 0.7 else 1 end * coalesce(e.molt, 1));
       perform public.w_res(p.user_id, q, q, q / 2); perform public.w_xp(p.user_id, 20 + p.danno);
       update public.world_eventi_azioni set premio = jsonb_build_object('legno', q, 'cibo', q, 'carb', q / 2, 'xp', 20 + p.danno) where evento_id = e.id and user_id = p.user_id;
       if p.user_id <> me then insert into public.world_feed(kind, actor, target, info) values ('evento_vinto', me, p.user_id, e.nome); end if;
@@ -1957,31 +2053,28 @@ end $$;
 --
 
 CREATE FUNCTION public.w_evento_nuovo(p_lat double precision, p_lon double precision) RETURNS bigint
-    LANGUAGE plpgsql SECURITY DEFINER
+    LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare sp record; k text; r numeric; t numeric; la double precision; lo double precision; nid bigint; dur int; nm text; att int; cl text := public.w_cella(p_lat, p_lon);
+  select public.w_evento_crea(p_lat, p_lon, 0.15, 0.6, 1); $$;
+
+--
+-- Name: w_evt_scegli(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_evt_scegli(p_cella text, p_sponsor boolean) RETURNS text
+    LANGUAGE plpgsql
+    AS $$
+declare t int := public.w_evt_tema(p_cella); r numeric := random();
 begin
-  if exists (select 1 from public.world_eventi e where e.cella = cl and e.start_at > now() - interval '40 minutes') then return null; end if;
+  if p_sponsor and r < 0.12 then return 'sponsor'; end if;
   r := random();
-  select s.id, s.name, s.lat, s.lon into sp from public.sponsors s
-    where s.active and s.lat is not null and public.w_km(p_lat, p_lon, s.lat, s.lon) < 1 order by random() limit 1;
-  k := case when sp.id is not null and r < 0.12 then 'sponsor' when r < 0.26 then 'cassa' when r < 0.36 then 'lancio' when r < 0.46 then 'auto'
-            when r < 0.56 then 'farmacia' when r < 0.68 then 'salva' when r < 0.76 then 'scorta' when r < 0.86 then 'cani' when r < 0.95 then 'nido' else 'orda' end;
-  if k = 'sponsor' then la := sp.lat; lo := sp.lon;
-  else t := random() * 2 * pi(); r := 0.15 + random() * 0.45; la := p_lat + r * cos(t) / 111.0; lo := p_lon + r * sin(t) / (111.0 * cos(radians(p_lat))); end if;
-  dur := case k when 'nido' then 60 when 'orda' then 90 when 'sponsor' then 45 when 'lancio' then 40 else 30 end;
-  att := case k when 'cani' then 12 when 'orda' then 60 else 30 end;
-  nm := case k when 'cassa' then '📦 Rifornimento caduto' when 'lancio' then '🚁 Lancio dall’elicottero' when 'auto' then '🚗 Auto abbandonata'
-             when 'farmacia' then '💊 Farmacia aperta' when 'salva' then '🚑 Superstite ferito' when 'scorta' then '🚐 Famiglia da scortare'
-             when 'cani' then '🐕 Branco di cani rabbiosi' when 'nido' then '🧟 Nido di zombie' when 'orda' then '🧟‍♂️ Orda di passaggio'
-             else '⭐ ' || left(sp.name, 40) || ' sotto assedio' end;
-  insert into public.world_eventi(kind, nome, lat, lon, cella, end_at, hp, hp_max, posti, sponsor_id)
-    values (k, nm, la, lo, cl, now() + make_interval(mins => dur),
-            case when public.w_evt_stile(k) = 'nido' then att else 0 end, case when public.w_evt_stile(k) = 'nido' then att else 0 end,
-            case k when 'cassa' then 3 when 'lancio' then 5 when 'auto' then 2 when 'farmacia' then 3 else 1 end, case when k = 'sponsor' then sp.id end)
-    returning id into nid;
-  return nid;
+  if t = 0 then return case when r < 0.30 then 'cassa' when r < 0.50 then 'lancio' when r < 0.65 then 'auto' when r < 0.85 then 'farmacia' when r < 0.93 then 'salva' else 'nido' end;
+  elsif t = 1 then return case when r < 0.10 then 'cassa' when r < 0.40 then 'nido' when r < 0.70 then 'cani' when r < 0.85 then 'orda' when r < 0.93 then 'salva' else 'auto' end;
+  elsif t = 2 then return case when r < 0.35 then 'salva' when r < 0.65 then 'scorta' when r < 0.80 then 'cassa' when r < 0.90 then 'farmacia' else 'cani' end;
+  end if;
+  return case when r < 0.16 then 'cassa' when r < 0.27 then 'lancio' when r < 0.38 then 'auto' when r < 0.49 then 'farmacia' when r < 0.62 then 'salva'
+              when r < 0.71 then 'scorta' when r < 0.82 then 'cani' when r < 0.94 then 'nido' else 'orda' end;
 end $$;
 
 --
@@ -1992,6 +2085,15 @@ CREATE FUNCTION public.w_evt_stile(p_kind text) RETURNS text
     LANGUAGE sql IMMUTABLE
     AS $$
   select case when p_kind in ('cassa','lancio','auto','farmacia') then 'cassa' when p_kind in ('salva','scorta') then 'salva' else 'nido' end; $$;
+
+--
+-- Name: w_evt_tema(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_evt_tema(p_cella text) RETURNS integer
+    LANGUAGE sql STABLE
+    AS $$
+  select abs(hashtext(p_cella || ':' || to_char(now() at time zone 'UTC', 'YYYY-MM-DD') || ':' || (extract(hour from now() at time zone 'UTC')::int / 6))) % 5; $$;
 
 --
 -- Name: w_feed_add(text, uuid, uuid, double precision, double precision, text); Type: FUNCTION; Schema: public; Owner: -
@@ -2007,6 +2109,15 @@ begin
   insert into public.world_feed(kind, actor, target, lat, lon, info)
     values (p_kind, p_actor, p_target, round(la::numeric,2)::double precision, round(lo::numeric,2)::double precision, p_info);
 end $$;
+
+--
+-- Name: w_feed_da_fare(text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_feed_da_fare(p_kind text, p_at timestamp with time zone) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+  select p_kind in ('all_voto','all_invito','ally_req','pvp_arrivo','pvp_aiuto','raduno','casa_manca') and p_at > now() - interval '48 hours'; $$;
 
 --
 -- Name: w_fort(text); Type: FUNCTION; Schema: public; Owner: -
@@ -4343,6 +4454,15 @@ begin
 end $$;
 
 --
+-- Name: w_testo_pulito(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.w_testo_pulito(p text, p_max integer) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select nullif(left(btrim(regexp_replace(regexp_replace(coalesce(p, ''), '[[:cntrl:]|<>]', ' ', 'g'), '\s+', ' ', 'g')), p_max), ''); $$;
+
+--
 -- Name: w_threats_of(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6174,6 +6294,41 @@ begin
 end $$;
 
 --
+-- Name: world_casa_localita_set(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_casa_localita_set(p_bid text, p_loc text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); l text := public.w_testo_pulito(p_loc, 40);
+begin
+  if me is null or l is null then return json_build_object('ok', false); end if;
+  if not public.w_casa_mia(me, p_bid) then return json_build_object('ok', false, 'msg', 'Non è una tua casa'); end if;
+  insert into public.world_case_nomi(user_id, bid, localita) values (me, p_bid, l)
+    on conflict (user_id, bid) do update set localita = excluded.localita, updated_at = now();
+  return json_build_object('ok', true);
+end $$;
+
+--
+-- Name: world_casa_nome_set(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_casa_nome_set(p_bid text, p_nome text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); n text := public.w_testo_pulito(p_nome, 32);
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if not public.w_casa_mia(me, p_bid) then return json_build_object('ok', false, 'msg', 'Non è una tua casa'); end if;
+  insert into public.world_case_nomi(user_id, bid, nome) values (me, p_bid, n)
+    on conflict (user_id, bid) do update set nome = excluded.nome, updated_at = now();
+  return json_build_object('ok', true, 'bid', p_bid, 'nome', n,
+    'msg', case when n is null then '🏷️ Nome tolto' else '🏷️ Ora si chiama «' || n || '»' end);
+end $$;
+
+--
 -- Name: world_casa_provviste(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6213,6 +6368,17 @@ begin
       'mattoni', case when b.caduta_at is not null then (k->>'rip_caduta_mattoni')::int else 0 end) order by b.caduta_at nulls last, b.integrita)
     from public.world_buildings b where b.owner = me and (b.integrita < 100 or b.danno > 0 or b.caduta_at is not null)), '[]'::json));
 end $$;
+
+--
+-- Name: world_case_nomi(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_case_nomi() RETURNS json
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(json_agg(json_build_object('bid', n.bid, 'nome', n.nome, 'localita', n.localita)), '[]'::json)
+  from public.world_case_nomi n where n.user_id = auth.uid() and public.w_casa_mia(auth.uid(), n.bid); $$;
 
 --
 -- Name: world_case_stato(); Type: FUNCTION; Schema: public; Owner: -
@@ -7440,6 +7606,56 @@ begin
 end $$;
 
 --
+-- Name: world_evento_azione_da(bigint, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_evento_azione_da(p_id bigint, p_casa text) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); e public.world_eventi; s public.world_superstite; h record; km numeric; R numeric;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  select * into e from public.world_eventi where id = p_id;
+  if e.id is null or e.stato <> 'attivo' or e.end_at <= now() then return json_build_object('ok', false, 'msg', 'L’evento è finito'); end if;
+  select t.lat, t.lon into h from public.w_case_tutte() t where t.user_id = me and t.bid = p_casa limit 1;
+  if h.lat is null then return json_build_object('ok', false, 'msg', 'Non è una tua casa'); end if;
+  s := public.w_sup(me); R := public.w_sup_raggio(s.xp, s.abil); km := round(public.w_km(h.lat, h.lon, e.lat, e.lon)::numeric, 2);
+  if km > R then return json_build_object('ok', false, 'msg', format('Da questa casa è a %s km: il raggio del tuo superstite è %s km', km, R)); end if;
+  perform public.w_wallet(me);
+  update public.world_wallet set caps = jsonb_set(caps, '{partenza}', jsonb_build_object('bid', p_casa, 'at', now())) where user_id = me;
+  return public.w_evento_esegui(me, p_id, false);
+end $$;
+
+--
+-- Name: world_evento_info(bigint, double precision, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_evento_info(p_id bigint, p_lat double precision, p_lon double precision, p_acc double precision) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); e public.world_eventi; s public.world_superstite; c jsonb := public.w_avvisi_cfg(); R numeric; m numeric; mx numeric; cs json;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  select * into e from public.world_eventi where id = p_id;
+  if e.id is null then return json_build_object('ok', false, 'msg', 'Evento non trovato'); end if;
+  s := public.w_sup(me); R := public.w_sup_raggio(s.xp, s.abil);
+  select coalesce(json_agg(json_build_object('bid', x.bid, 'nome', public.w_casa_etichetta(me, x.bid), 'km', round(x.km::numeric, 2), 'copre', x.km <= R) order by x.km), '[]'::json)
+    into cs from (select t.bid, public.w_km(e.lat, e.lon, t.lat, t.lon) as km from public.w_case_tutte() t where t.user_id = me) x;
+  if p_lat is not null and p_lon is not null then
+    m := round(public.w_km(p_lat, p_lon, e.lat, e.lon) * 1000);
+    mx := (c->>'lente_m')::numeric + least((c->>'lente_acc_max')::numeric, greatest(0, coalesce(p_acc, 0)));
+  end if;
+  return json_build_object('ok', true, 'id', e.id, 'kind', e.kind, 'nome', e.nome, 'lat', e.lat, 'lon', e.lon, 'end_at', e.end_at,
+    'attivo', e.stato = 'attivo' and e.end_at > now(), 'hp', e.hp, 'hp_max', e.hp_max, 'posti', e.posti, 'molt', e.molt,
+    'gente', (select count(*) from public.world_eventi_azioni a where a.evento_id = e.id),
+    'mio', (select row_to_json(a) from public.world_eventi_azioni a where a.evento_id = e.id and a.user_id = me),
+    'raggio', R, 'case', cs, 'qui_m', m, 'qui_max', mx, 'qui_ok', m is not null and m <= mx,
+    'energia', s.energia, 'cfg', c);
+end $$;
+
+--
 -- Name: world_evento_qui(bigint, double precision, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7509,12 +7725,53 @@ CREATE FUNCTION public.world_feed_list(p_scope text) RETURNS TABLE(id bigint, ki
   from public.world_feed f
   where f.created_at > now() - interval '7 days'
     and (f.kind not in ('dm','all_msg','gruppo_msg','gruppo_add') or f.target = auth.uid())
+    and not exists (select 1 from public.world_feed_nascosti z where z.user_id = auth.uid() and z.feed_id = f.id)
     and (p_scope = 'mondo'
       or (p_scope = 'zona' and exists (select 1 from me where f.lat between me.lat - 0.3 and me.lat + 0.3 and f.lon between me.lon - 0.4 and me.lon + 0.4))
       or (p_scope = 'alleati' and (f.actor = auth.uid() or f.target = auth.uid() or public.w_are_allies(auth.uid(), f.actor)))
       or (p_scope = 'pervoi' and f.target = auth.uid()))
   order by f.id desc limit 40;
 $$;
+
+--
+-- Name: world_feed_nascondi(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_feed_nascondi(p_id bigint) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); f public.world_feed;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  select * into f from public.world_feed where id = p_id;
+  if f.id is null then return json_build_object('ok', false, 'msg', 'Già tolta'); end if;
+  if f.target = me and public.w_feed_da_fare(f.kind, f.created_at) then
+    return json_build_object('ok', false, 'msg', 'È un’azione ancora da fare: rispondi prima'); end if;
+  insert into public.world_feed_nascosti(user_id, feed_id) values (me, p_id) on conflict do nothing;
+  return json_build_object('ok', true, 'msg', '🗑️ Tolta');
+end $$;
+
+--
+-- Name: world_feed_pulisci(integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_feed_pulisci(p_giorni integer, p_tieni integer) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); n int;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  with v as (
+    select f.id, f.kind, f.created_at, row_number() over (order by f.id desc) as rn from public.world_feed f
+    where f.target = me and not exists (select 1 from public.world_feed_nascosti z where z.user_id = me and z.feed_id = f.id)),
+  t as (select id from v where not public.w_feed_da_fare(kind, created_at)
+          and (created_at < now() - make_interval(days => greatest(0, coalesce(p_giorni, 7))) or rn > greatest(0, coalesce(p_tieni, 40)))),
+  i as (insert into public.world_feed_nascosti(user_id, feed_id) select me, id from t on conflict do nothing returning 1)
+  select count(*) into n from i;
+  return json_build_object('ok', true, 'tolte', n, 'msg', case when n = 0 then 'Niente da togliere' else '🗑️ Tolte ' || n || ' notifiche vecchie' end);
+end $$;
 
 --
 -- Name: world_find(text); Type: FUNCTION; Schema: public; Owner: -
@@ -8266,8 +8523,8 @@ begin
   hrs := least(168, extract(epoch from (now() - w.last_rent)) / 3600.0);
   return json_build_object('mattoni', w.mattoni, 'lifetime', w.lifetime, 'wlevel', lvl, 'next', 100 * power(lvl,2),
     'max', public.w_max(lvl), 'radius_km', public.w_radius(lvl), 'rate', rate, 'ready', floor(rate*hrs/24.0),
-    'home', case when h.user_id is null then null else json_build_object('building_id',h.building_id,'status',h.status,'lat',h.lat,'lon',h.lon,'first_at',h.first_at) end,
-    'houses', coalesce((select json_agg(json_build_object('building_id',building_id,'lat',lat,'lon',lon,'level',level,'value',paid+upgrades) order by bought_at) from public.world_buildings where owner = me),'[]'::json),
+    'home', case when h.user_id is null then null else json_build_object('building_id',h.building_id,'status',h.status,'lat',h.lat,'lon',h.lon,'first_at',h.first_at,'nome',(select n.nome from public.world_case_nomi n where n.user_id = me and n.bid = h.building_id),'localita',(select n.localita from public.world_case_nomi n where n.user_id = me and n.bid = h.building_id)) end,
+    'houses', coalesce((select json_agg(json_build_object('building_id',b.building_id,'lat',b.lat,'lon',b.lon,'level',b.level,'value',b.paid+b.upgrades,'nome',n.nome,'localita',n.localita) order by b.bought_at) from public.world_buildings b left join public.world_case_nomi n on n.user_id = me and n.bid = b.building_id where b.owner = me),'[]'::json),
     'news', coalesce((select json_agg(json_build_object('delta',delta,'reason',reason) order by created_at) from public.world_log where user_id = me and not seen),'[]'::json));
 end $$;
 
@@ -8578,6 +8835,45 @@ CREATE FUNCTION public.world_player_extra(p_user uuid) RETURNS json
                 and (a.attaccante = p_user or p_user = any(coalesce(a.squadra, '{}')))),
     'subiti', (select count(*) from public.world_attacchi a where a.stato = 'risolto' and a.vittima = p_user and (a.esito->>'esito')::int > 0),
     'respinti', (select count(*) from public.world_attacchi a where a.stato = 'risolto' and a.vittima = p_user and (a.esito->>'esito')::int = 0)) end; $$;
+
+--
+-- Name: world_posizione_cancella(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_posizione_cancella() RETURNS json
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  with d as (delete from public.world_posizioni where user_id = auth.uid() returning 1)
+  select json_build_object('ok', true, 'tolta', (select count(*) from d)); $$;
+
+--
+-- Name: world_posizione_set(double precision, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_posizione_set(p_lat double precision, p_lon double precision, p_acc double precision) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me uuid := auth.uid(); c jsonb := public.w_avvisi_cfg(); w public.world_wallet; ul timestamptz; n int := 0; nid bigint;
+begin
+  if me is null then return json_build_object('ok', false, 'msg', 'Accedi'); end if;
+  if p_lat is null or p_lon is null or abs(p_lat) > 90 or abs(p_lon) > 180 then return json_build_object('ok', false, 'motivo', 'posizione'); end if;
+  if p_acc is null or p_acc > (c->>'pos_acc_m')::numeric then
+    return json_build_object('ok', false, 'motivo', 'impreciso', 'acc', round(coalesce(p_acc, 0)), 'max', (c->>'pos_acc_m')::int); end if;
+  insert into public.world_posizioni(user_id, lat, lon, acc, at) values (me, p_lat, p_lon, p_acc, now())
+    on conflict (user_id) do update set lat = excluded.lat, lon = excluded.lon, acc = excluded.acc, at = now();
+  if not exists (select 1 from public.world_eventi e where e.stato = 'attivo' and e.end_at > now()
+                 and public.w_km(e.lat, e.lon, p_lat, p_lon) * 1000 <= (c->>'vicino_m')::numeric) then
+    w := public.w_wallet(me); ul := nullif(w.caps->>'evt_qui', '')::timestamptz;
+    if ul is null or ul < now() - interval '30 minutes' then
+      nid := public.w_evento_crea(p_lat, p_lon, 0.15, 0.6, 1);
+      if nid is not null then update public.world_wallet set caps = caps || jsonb_build_object('evt_qui', now()) where user_id = me; end if;
+    end if;
+  end if;
+  n := public.w_eventi_avvisa(null, me);
+  return json_build_object('ok', true, 'avvisi', n);
+end $$;
 
 --
 -- Name: world_posto_visita(text, text, double precision, double precision, double precision, double precision); Type: FUNCTION; Schema: public; Owner: -
@@ -11566,6 +11862,18 @@ CREATE SEQUENCE public.world_cantieri_id_seq
 ALTER SEQUENCE public.world_cantieri_id_seq OWNED BY public.world_cantieri.id;
 
 --
+-- Name: world_case_nomi; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_case_nomi (
+    user_id uuid NOT NULL,
+    bid text NOT NULL,
+    nome text,
+    localita text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: world_chat; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11926,8 +12234,21 @@ CREATE TABLE public.world_eventi (
     posti integer DEFAULT 1 NOT NULL,
     sponsor_id uuid,
     stato text DEFAULT 'attivo'::text NOT NULL,
+    molt numeric DEFAULT 1 NOT NULL,
     CONSTRAINT world_eventi_kind_check CHECK ((kind = ANY (ARRAY['cassa'::text, 'salva'::text, 'nido'::text, 'sponsor'::text, 'lancio'::text, 'auto'::text, 'farmacia'::text, 'scorta'::text, 'cani'::text, 'orda'::text]))),
     CONSTRAINT world_eventi_stato_check CHECK ((stato = ANY (ARRAY['attivo'::text, 'finito'::text])))
+);
+
+--
+-- Name: world_eventi_avvisi; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_eventi_avvisi (
+    user_id uuid NOT NULL,
+    evento_id bigint NOT NULL,
+    case_n integer DEFAULT 0 NOT NULL,
+    vicino_m integer,
+    at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -12011,6 +12332,16 @@ CREATE SEQUENCE public.world_feed_id_seq
 --
 
 ALTER SEQUENCE public.world_feed_id_seq OWNED BY public.world_feed.id;
+
+--
+-- Name: world_feed_nascosti; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_feed_nascosti (
+    user_id uuid NOT NULL,
+    feed_id bigint NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL
+);
 
 --
 -- Name: world_foto_segnala; Type: TABLE; Schema: public; Owner: -
@@ -12409,6 +12740,18 @@ CREATE TABLE public.world_pista (
     sett text NOT NULL,
     piastrine integer DEFAULT 0 NOT NULL,
     presi integer DEFAULT 0 NOT NULL
+);
+
+--
+-- Name: world_posizioni; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.world_posizioni (
+    user_id uuid NOT NULL,
+    lat double precision NOT NULL,
+    lon double precision NOT NULL,
+    acc real NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -13430,6 +13773,13 @@ ALTER TABLE ONLY public.world_cantieri
     ADD CONSTRAINT world_cantieri_pkey PRIMARY KEY (id);
 
 --
+-- Name: world_case_nomi world_case_nomi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_case_nomi
+    ADD CONSTRAINT world_case_nomi_pkey PRIMARY KEY (user_id, bid);
+
+--
 -- Name: world_chat world_chat_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13542,6 +13892,13 @@ ALTER TABLE ONLY public.world_esplorazioni
     ADD CONSTRAINT world_esplorazioni_pkey PRIMARY KEY (user_id, posto);
 
 --
+-- Name: world_eventi_avvisi world_eventi_avvisi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_eventi_avvisi
+    ADD CONSTRAINT world_eventi_avvisi_pkey PRIMARY KEY (user_id, evento_id);
+
+--
 -- Name: world_eventi_azioni world_eventi_azioni_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13568,6 +13925,13 @@ ALTER TABLE ONLY public.world_excluded
 
 ALTER TABLE ONLY public.world_favs
     ADD CONSTRAINT world_favs_pkey PRIMARY KEY (user_id, fav);
+
+--
+-- Name: world_feed_nascosti world_feed_nascosti_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_feed_nascosti
+    ADD CONSTRAINT world_feed_nascosti_pkey PRIMARY KEY (user_id, feed_id);
 
 --
 -- Name: world_feed world_feed_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -13736,6 +14100,13 @@ ALTER TABLE ONLY public.world_partite
 
 ALTER TABLE ONLY public.world_pista
     ADD CONSTRAINT world_pista_pkey PRIMARY KEY (user_id, sett);
+
+--
+-- Name: world_posizioni world_posizioni_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.world_posizioni
+    ADD CONSTRAINT world_posizioni_pkey PRIMARY KEY (user_id);
 
 --
 -- Name: world_posti_visite world_posti_visite_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -15613,6 +15984,12 @@ ALTER TABLE public.world_cacce ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.world_cantieri ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: world_case_nomi; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_case_nomi ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: world_chat; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15727,6 +16104,12 @@ ALTER TABLE public.world_esplorazioni ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.world_eventi ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: world_eventi_avvisi; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_eventi_avvisi ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: world_eventi_azioni; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15749,6 +16132,12 @@ ALTER TABLE public.world_favs ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.world_feed ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: world_feed_nascosti; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_feed_nascosti ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: world_foto_segnala; Type: ROW SECURITY; Schema: public; Owner: -
@@ -15887,6 +16276,12 @@ ALTER TABLE public.world_pista ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY world_pista_mia ON public.world_pista FOR SELECT USING ((user_id = auth.uid()));
+
+--
+-- Name: world_posizioni; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.world_posizioni ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: world_posti_visite; Type: ROW SECURITY; Schema: public; Owner: -
@@ -16342,6 +16737,12 @@ REVOKE ALL ON FUNCTION public.w_cantieri_tick() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_cantieri_tick() TO service_role;
 
 --
+-- Name: FUNCTION w_casa_etichetta(p_user uuid, p_bid text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_casa_etichetta(p_user uuid, p_bid text) FROM PUBLIC;
+
+--
 -- Name: FUNCTION w_casa_extra(p_bid text, p_slot text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16353,6 +16754,12 @@ REVOKE ALL ON FUNCTION public.w_casa_extra(p_bid text, p_slot text) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.w_casa_manca_tick() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_casa_manca_tick() TO service_role;
+
+--
+-- Name: FUNCTION w_casa_mia(p_user uuid, p_bid text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_casa_mia(p_user uuid, p_bid text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION w_casa_pt(p_user uuid, p_bid text); Type: ACL; Schema: public; Owner: -
@@ -16380,6 +16787,12 @@ GRANT ALL ON FUNCTION public.w_case_letti(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.w_case_possedute(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_case_possedute(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION w_case_tutte(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_case_tutte() FROM PUBLIC;
 
 --
 -- Name: FUNCTION w_cleanup(); Type: ACL; Schema: public; Owner: -
@@ -16532,11 +16945,23 @@ REVOKE ALL ON FUNCTION public.w_esploratori_max(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_esploratori_max(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION w_eventi_avvisa(p_evento bigint, p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_eventi_avvisa(p_evento bigint, p_user uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION w_eventi_tick(); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.w_eventi_tick() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.w_eventi_tick() TO service_role;
+
+--
+-- Name: FUNCTION w_evento_crea(p_lat double precision, p_lon double precision, p_rmin numeric, p_rmax numeric, p_gente integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_evento_crea(p_lat double precision, p_lon double precision, p_rmin numeric, p_rmax numeric, p_gente integer) FROM PUBLIC;
 
 --
 -- Name: FUNCTION w_evento_esegui(p_me uuid, p_id bigint, p_persona boolean); Type: ACL; Schema: public; Owner: -
@@ -16549,6 +16974,12 @@ REVOKE ALL ON FUNCTION public.w_evento_esegui(p_me uuid, p_id bigint, p_persona 
 --
 
 REVOKE ALL ON FUNCTION public.w_evento_nuovo(p_lat double precision, p_lon double precision) FROM PUBLIC;
+
+--
+-- Name: FUNCTION w_evt_scegli(p_cella text, p_sponsor boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.w_evt_scegli(p_cella text, p_sponsor boolean) FROM PUBLIC;
 
 --
 -- Name: FUNCTION w_feed_add(p_kind text, p_actor uuid, p_target uuid, p_lat double precision, p_lon double precision, p_info text); Type: ACL; Schema: public; Owner: -

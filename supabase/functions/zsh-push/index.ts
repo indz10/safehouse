@@ -173,6 +173,18 @@ function feedMsg(f: any, who: string, id: string): { title: string; body: string
         cani: ["🐕 Cani rabbiosi nel quartiere!", "Abbatteteli insieme: premi a tutti quelli che colpiscono"],
         orda: ["🧟‍♂️ Un’orda sta attraversando la zona!", "Servono tanti vicini: premi ×1,5 a tutti quelli che colpiscono"] };
       const m = T[k] || ["🚨 Evento qui vicino", "Tocca per partecipare col tuo superstite"];
+      // migrazione 078: kind|id|v2|case che lo coprono|metri da te|fine (secondi)
+      const P = String(f.info || "").split("|");
+      if (P[2] === "v2") {
+        const N: Record<string, string> = { cassa: "cassa di provviste", lancio: "lancio di casse", auto: "auto col pieno", farmacia: "farmacia aperta",
+          salva: "superstite ferito", scorta: "famiglia da scortare", nido: "nido di zombie", cani: "branco di cani", orda: "orda di passaggio", sponsor: "negozio sotto assedio" };
+        const ic = (m[0].match(/^\S+/) || ["🚨"])[0], cosa = N[k] || "evento", case_ = P[3] || "", vic = P[4] || "";
+        const fine = +P[5] ? Math.max(1, Math.round((+P[5] * 1000 - Date.now()) / 60000)) : 0;
+        const dur = fine ? ` · finisce fra ${fine >= 60 ? Math.floor(fine / 60) + " h " + (fine % 60) + " min" : fine + " min"}` : "";
+        const lontano = (+vic || 0) >= 1000 ? (+vic / 1000).toFixed(1).replace(".", ",") + " km" : (+vic || 0) + " m";
+        if (vic !== "") return { title: `${ic} Vicino a te · ${lontano} — ${cosa}`, body: (case_ ? `Anche vicino a ${case_}. ` : "") + "Apri la Lente: quando sei abbastanza vicino lo prendi" + dur, url: `/?go=mappa&lente=1&evt=${id || ""}` };
+        return { title: `${ic} ${case_.split(" + ")[0] || "La tua casa"} — ${cosa} vicino alla tua casa`, body: (case_.includes(" + ") ? `Lo coprono: ${case_}. ` : "") + m[1] + dur, url: `/?go=mappa&evt=${id || ""}` };
+      }
       return { title: m[0], body: m[1], url: `/?go=mappa&evt=${id || ""}` }; }
     case "evento_vinto": return { title: "💥 Abbattuto!", body: `${who} ha dato il colpo finale a «${f.info || "l’evento"}»: hai ricevuto la tua parte di premi`, url: "/?go=mappa" };
     case "orda_perdite": { const [, e, l] = String(f.info || "").split("|"); const [le, ci, ca, ma] = String(l || "").split(",").map(Number); const v = [le ? `🪵 ${le}` : "", ci ? `🥫 ${ci}` : "", ca ? `⛽ ${ca}` : "", ma ? `🧱 ${ma}` : ""].filter(Boolean).join(" ");
@@ -217,7 +229,7 @@ async function feedFor(L: any[]): Promise<number> {
     // 79d: il tag torna unico per ogni notifica (con lo stesso tag il telefono sostituiva la vecchia senza suonare né mostrarla)
     // deno-lint-ignore no-explicit-any
     const gruppi: { k: string; L: any[] }[] = [];
-    for (const x of f) { const k = x.kind === "dm" ? "dm-" + (x.actor || "") : x.kind; const g = gruppi.find((y) => y.k === k); if (g) g.L.push(x); else gruppi.push({ k, L: [x] }); }
+    for (const x of f) { const k = x.kind === "dm" ? "dm-" + (x.actor || "") : x.kind === "evento" ? "evento-" + x.id : x.kind; const g = gruppi.find((y) => y.k === k); if (g) g.L.push(x); else gruppi.push({ k, L: [x] }); }
     const show = gruppi.slice(0, 3);
     const resto = gruppi.slice(3).reduce((a, g) => a + g.L.length, 0);
     for (let i = 0; i < show.length; i++) {

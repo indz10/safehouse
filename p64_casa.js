@@ -144,7 +144,7 @@ async function hs_valutazione(h){try{if(!h.home||!S.result)return;const c=docume
 function casasOk(){try{return !!(S.user&&S.result&&myHouses().some(x=>x.home));}catch(e){return false;}}
 function casasSheet(){const L=myHouses();const s=OR.s||{};
   const row=(h,i)=>{let c=null;try{c=frChanceOf(h);}catch(e){}const real=(s.houses||[]).find(x=>Math.abs(x.lat-h.lat)<.0003&&Math.abs(x.lon-h.lon)<.0004);
-    return`<button class="strow csrow" data-cs="${i}"><span class="splogo">${h.home?'❤️':'🔑'}</span><div><b>${h.home?'Casa tua':esc(h.label)}${h.home?' · dove abiti':''}</b><small>${h.home?`Indice ${fmtI(S.result.idx)}/10 · `:kmTxt(h.km)+' da casa tua · '}livello ${h.level||1}${c!=null?` · tiene ${c}%`:''}${real?(real.held?' · 🛡️ ha tenuto':' · 💥 sfondata'):''}</small></div><i>›</i></button>`;};
+    return`<button class="strow csrow" data-cs="${i}"><span class="splogo">${h.home?'❤️':'🔑'}</span><div><b>${esc(h.label)}${h.home?' · dove abiti':''}</b>${h.loc?`<small>📍 ${esc(h.loc)}</small>`:''}<small>${h.home?`Indice ${fmtI(S.result.idx)}/10 · `:kmTxt(h.km)+' da casa tua · '}livello ${h.level||1}${c!=null?` · tiene ${c}%`:''}${real?(real.held?' · 🛡️ ha tenuto':' · 💥 sfondata'):''}</small></div><i>›</i></button>`;};
   openSheet('🏠 Le mie case',`<p style="font-weight:400;margin-bottom:8px">Tocca una casa per vedere difese, fortificazioni e modifiche.</p>
     ${L.map(row).join('')}
     ${L.length<2?'<p class="muted" style="font-size:13px;margin:10px 0 6px">Con i 🧱 Mattoni puoi comprare altre case libere sulla mappa del mondo.</p>':''}

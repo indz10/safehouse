@@ -283,3 +283,25 @@ Pista della settimana (`world_pista`, settimana ISO, `world_pista_riscatta`): 50
 - Edificio comprato intero (libero o di un personaggio, non condominio): prezzo = prezzo di zona (`w_price2`, ×1,3 per i personaggi) × `w_prezzo_molt` = superficie della pianta × piani (2 se non si sa) ÷ 180 m², tra 1 e 8 (senza forma ×1). Campo `molt` in `world_quote`.
 - Un appartamento/casa di un condominio o complesso costa il prezzo di zona.
 - Condominio anche dalla forma "house"/"detached": pianta ≥ 250 m² (≥ 400 m² con un piano solo); "terrace" e "semidetached_house" sempre; villette senza piani = 2 piani nella griglia.
+
+## 🚨 Avvisi degli eventi e azioni (prima passata, migrazione 078 — regole in `w_avvisi_cfg`)
+- **Scoperta** (avvisi): un evento ti viene segnalato se è entro **3 km** da una tua casa (casa vera o comprata, anche se sei offline) e/o entro **1.000 m inclusi** dalla tua ultima posizione valida (meno di **30 minuti**, precisione **≤ 100 m**, `world_posizioni`). Un solo avviso per giocatore e per evento (`world_eventi_avvisi`) con tutte le case che lo coprono e la distanza da te.
+- **Azione dalla casa** (`world_evento_azione_da`, `w_evento_esegui`): distanza tra l'evento e la casa scelta ≤ raggio del superstite (`w_sup_raggio`: 3 km + 1 per grado + Esploratore); costa 1 energia (salva 🥫 5, scorta ⛽ 5).
+- **Azione di persona** (`world_evento_qui`, invariata): distanza GPS ≤ **60 m + precisione** (precisione contata fino a 30 m), niente energia.
+- Altre soglie già nel gioco (invariate): zombie della Lente 80 m (`world_zombie_lotta`), casse della Lente 40 m (`world_cassa_apri`), posti 50 m (`world_posto_visita`), arena di persona 80 m + GPS fino a 50 m (`w_arena_cfg`); il boss della settimana è per cella (0,25° × 0,35°) senza distanza GPS.
+- **Eventi**: intorno a ogni casa (0,3–1,5 km) e a ogni posizione recente (0,15–0,6 km), al massimo uno ogni 40 minuti per cella (`w_evento_crea`); la posizione inviata ne crea uno se entro 1 km non c'è niente (al massimo ogni 30 minuti a testa). Tema della zona per 6 ore (`w_evt_tema`: provviste / combattimento / superstiti / misto) e premi × `molt` da 0,8 a 1,4 (stessa cella e stessa ora = stesso valore per tutti).
+
+## 🛡️ Tenuta di una casa: esempio numerico (prova `docs/strumenti/prova_tenuta.sql`)
+Giocatore di livello 8, casa comprata di livello 3 in pianura, meteo normale, 10 difese al livello 3:
+
+| passo | difesa | attacco | % |
+|---|---|---|---|
+| molto fortificata | 81 | 40–80 | 100 |
+| dopo lo sfondamento (esito 2: barricate −90%, altre −15…−30%) | 81 | 60–102 | 51 |
+| + una volta le assi (🪵 20) | 87 | 60–102 | 65 |
+| assi al massimo (+18) | 99 | 60–102 | 93 |
+| barricate restaurate | 81 | 47–89 | 81 |
+| barricate al livello 4 | 81 | 47–89 | 81 (oltre il 3 non contano) |
+| + fossato restaurato | 81 | 46–88 | 84 |
+| + livello della casa (3 → 4) | 93 | 46–88 | 100 |
+| livello del giocatore 8 → 9 (stessa casa) | 81 | 48–90 | 79 |
