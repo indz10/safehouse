@@ -41,14 +41,15 @@ function zrPaint(){try{zrSheet();}catch(e){}
   try{document.querySelectorAll('.mwres').forEach(b=>{const v=b.querySelector('.zren');const h=zrEnHTML();if(!h){if(v)v.remove();return;}if(!v)b.insertAdjacentHTML('afterbegin',h);else if(v.outerHTML!==h)v.outerHTML=h;});}catch(e){}}
 zEvery(()=>{if(document.hidden||!S.user)return;const e=zrEn();
   /* ricarica quando arriva la prossima energia (stessa fonte del server) */
-  if(e&&e.en<e.max&&e.s<=0&&Date.now()-(SUP.t||0)>8000){SUP.t=0;try{supLoad(true).then(zrPaint);}catch(x){}}
+  if(e&&e.en<e.max&&e.s<=0&&Date.now()-(SUP.t||0)>8000){try{p1Sup().then(zrPaint);}catch(x){}}
   zrPaint();},1000,'energia-barra');
 
 /* ---------- 🔴 7) numeri rossi: tutto insieme dopo un'azione ---------- */
 const P1_LETTURE=/(_info|_list|_lista|_miei|_mie|_vicini|_vicino|_qui$|_get|_stato|_dove|_cfg|threads|world_missioni|world_mine|world_threats|world_eventi_|feed_list|_nomi$|world_find|_view$|_info2|_cerca|_profilo|world_quote|world_shape|world_posizione_set|_rank|_classifica|world_raid_status)/;
 let P1RT=0;
+function p1Sup(){SUP.t=0;return supLoad(true);}
 function p1Aggiorna(){clearTimeout(P1RT);P1RT=setTimeout(async()=>{if(!S.user)return;const nc=(MIS.L||[]).filter(m=>m.tipo==='cantiere').length;
-  try{MIS.t=0;SUP.t=0;REQ.t=0;RES.t=0;await Promise.all([misLoad(true),supLoad(true),reqLoad(true),resLoad(true)].map(p=>Promise.resolve(p).catch(()=>{})));}catch(e){}
+  try{MIS.t=0;REQ.t=0;RES.t=0;await Promise.all([misLoad(true),p1Sup(),reqLoad(true),resLoad(true)].map(p=>Promise.resolve(p).catch(()=>{})));}catch(e){}
   /* un cantiere finito (restauro o potenziamento): la % della casa cambia → minaccia ricaricata */
   try{if((MIS.L||[]).filter(m=>m.tipo==='cantiere').length<nc&&typeof thrLoad==='function'){THR.t=0;thrLoad(true);}}catch(e){}
   try{sbPaint();}catch(e){}try{muPaint();}catch(e){}zrPaint();},500);}
@@ -147,7 +148,7 @@ function mvTorna(){VMP.mode='ord';VMP.vis=null;const lm=window.__mf;if(lm&&lm.ma
   if(!mvGps())mvChiedi(true).then(g=>{if(g&&VMP.mode==='ord')mvSuMe(true);});}
 function mvBar(){const w=document.querySelector('.mapfull');let b=document.querySelector('.mvvis');
   if(VMP.mode!=='vis'||!VMP.vis||S.tab!=='mappa'||!w){if(b)b.remove();return;}
-  const h=`<span>👁️ Stai visitando <b>${esc(VMP.vis.nome||'una tua casa')}</b><small>il gioco usa sempre la tua posizione vera</small></span><button class="btn small" data-mvback>↩ Torna da me</button>`;
+  const h=`<span title="Il gioco usa sempre la tua posizione vera">👁️ Stai visitando<b>${esc(VMP.vis.nome||'una tua casa')}</b><small>il gioco usa sempre la tua posizione vera</small></span><button class="btn small" data-mvback aria-label="Torna da me">↩ Torna da me</button>`;
   if(!b){w.insertAdjacentHTML('beforeend',`<div class="mvvis">${h}</div>`);b=w.querySelector('.mvvis');b.addEventListener('click',e=>{if(e.target.closest('[data-mvback]'))mvTorna();});}
   else if(b.dataset.n!==VMP.vis.nome)b.innerHTML=h;b.dataset.n=VMP.vis.nome;}
 
@@ -161,7 +162,7 @@ async function mvRipristina(){const A=VMP.arena;VMP.arena=null;if(!A)return;VMP.
   [A.mf,A.gm].filter(Boolean).forEach(x=>{try{x.m.resize();mvVai(x.m,x.v);}catch(e){}});
   try{if(A.gm&&typeof GM!=='undefined'){GM.follow=A.gm.follow;GM.lastFollow=Date.now();}}catch(e){}
   setTimeout(()=>{VMP.ripr=0;},1500);
-  SUP.t=0;RES.t=0;try{await Promise.all([supLoad(true),resLoad(true)]);}catch(e){}zrPaint();p1Aggiorna();}
+  RES.t=0;try{await Promise.all([p1Sup(),resLoad(true)]);}catch(e){}zrPaint();p1Aggiorna();}
 const _arnApriP1=arnApri;arnApri=function(){try{mvSalvaArena();}catch(e){}return _arnApriP1.apply(this,arguments);};
 const _arnChiudiP1=arnChiudi;arnChiudi=function(){const r=_arnChiudiP1.apply(this,arguments);try{mvRipristina();}catch(e){}return r;};
 
@@ -235,7 +236,7 @@ cercaLuogo=function(){let ult=[];try{ult=JSON.parse(localStorage.getItem(CERCA_K
       else gt.innerHTML=crGeoTxt();};});};
 
 /* ---------- 🛡️ 6) cosa conta nella % (pagina della casa) ---------- */
-function tnHTML(T){if(!T)return'';const lv=Math.max(1,+T.level||1);const base=45,casa=12*lv,vera=T.home?5+(+T.condo||0):0,up=+T.bonus||0,pr=+T.pres||0,ex=+T.extra||0;
+function tnHTML(T){if(!T||T.def==null||T.atk_min==null||T.atk_max==null||!isFinite(+T.atk_max))return'';/* niente valori inventati */const lv=Math.max(1,+T.level||1);const base=45,casa=12*lv,vera=T.home?5+(+T.condo||0):0,up=+T.bonus||0,pr=+T.pres||0,ex=+T.extra||0;
   const mn=+T.atk_min,mx=+T.atk_max;const sp=(T.specials||[]).reduce((a,s)=>a+(+s.p||0),0);
   const dan=Object.entries(T.danni||{}).filter(([k,v])=>v>0).sort((a,b)=>b[1]-a[1]);
   const voci=[['Base',base],[`Livello della casa (${lv} × 12)`,casa]].concat(vera?[['Casa vera',vera]]:[]).concat(up?[['Preparazione, scudi, rinforzi, coinquilini',up]]:[]).concat(pr?[['Presidi vicini',pr]]:[]).concat(ex?[['Assi, aiuti, arena, compagni, assalti (prossima orda)',ex]]:[]);
@@ -273,7 +274,7 @@ evtSheet=async function(id){if(typeof SB==='undefined'||!SB)return _evtSheetP1.a
     ${C.length?`<p class="muted" style="font-size:13px">Il tuo superstite parte da una casa che lo copre (raggio ${String(d.raggio).replace('.',',')} km). Scegli quale:</p>
       <div class="sp3case">${C.map((c,i)=>`<button type="button" class="sp3casa ${i===0?'on':''}" data-evcasa="${esc(c.bid)}"><i>${i===0?'●':'○'}</i><span><b>${esc(c.nome)}</b></span><em>${kmTxt(+c.km)}</em></button>`).join('')}</div>
       <p class="sp3uno">🧑 Parte: <b>il tuo superstite</b> · 🔋 ${d.energia} · costo ${costo} · ⏱ subito (è già in zona)</p>
-      <button class="btn wide" data-evinvia ${fatto||d.energia<1?'disabled':''}>🎒 Invia superstite</button>${d.energia<1?'<p class="muted" style="font-size:12.5px">Senza energia: aspetta la ricarica o prendila in Bottega.</p>':''}
+      <button class="btn wide" data-evinvia data-evgo ${fatto||d.energia<1?'disabled':''}>🎒 Invia superstite</button>${d.energia<1?'<p class="muted" style="font-size:12.5px">Senza energia: aspetta la ricarica o prendila in Bottega.</p>':''}
       <p class="muted" style="font-size:12px">Gli Esploratori della squadra fanno solo le spedizioni.</p>`
       :`<p class="muted" style="font-size:13px">Nessuna tua casa lo copre${(d.case||[]).length?` (la più vicina è a ${kmTxt(+d.case[0].km)}, il raggio è ${String(d.raggio).replace('.',',')} km)`:''}. Puoi andarci di persona.</p>`}
     <button class="btn wide ghost" data-evmap>🗺️ Vedi sulla mappa</button>`,c=>{

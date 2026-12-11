@@ -11,7 +11,7 @@ window.__mockSB={rpc:async(fn,a)=>{const M=__W;if(fn==='world_quote'&&M.qhome)re
     const m=a.p_lat!=null?Math.round(Math.hypot((a.p_lat-E.lat)*111000,(a.p_lon-E.lon)*78000)):null;
     return{data:Object.assign({},E,{ok:true,attivo:true,gente:E.gente||0,molt:1.2,raggio:8,energia:6,qui_m:m,qui_max:75,qui_ok:m!=null&&m<=75,
       case:window.__EVCASE||[{bid:'me-home',nome:'Rifugio Volta · Volta Mantovana',km:0.6,copre:true},{bid:'b9',nome:'Casa 1',km:3.4,copre:true},{bid:'b10',nome:'Covo Tokyo · Tokyo',km:9700,copre:false}]}),error:null};}
-  case'world_evento_azione_da':(window.__EVDA=window.__EVDA||[]).push(a);return{data:{ok:true,msg:'🎒 Partito da '+a.p_casa+': hai preso la tua parte'},error:null};
+  case'world_evento_azione_da':(window.__EVDA=window.__EVDA||[]).push(a);return window.__mockSB.rpc('world_evento_azione',{p_id:a.p_id});
   case'world_feed_nascondi':(window.__FDEL=window.__FDEL||[]).push(a.p_id);return{data:{ok:true,msg:'🗑️ Tolta'},error:null};
   case'world_feed_pulisci':window.__FPUL=a;return{data:{ok:true,tolte:3,msg:'🗑️ Tolte 3 notifiche vecchie'},error:null};
   case'world_allies':return{data:[{user_id:'u2',nick:'giangy',wlevel:2,dist_km:3,coinq:false},{user_id:'u5',nick:'vicina',wlevel:3,dist_km:0,coinq:true}],error:null};

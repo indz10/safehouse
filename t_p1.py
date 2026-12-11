@@ -151,7 +151,8 @@ async def main():
         # ===== 6. cosa conta nella %
         await pg.evaluate("async()=>{window.SHEET_BACK=null;await houseSheet(myHouses()[0])}");await pg.wait_for_timeout(2500)
         t=await pg.evaluate("()=>document.querySelector('#sheet.open .tnbox')?.textContent||''")
-        chk('prossima' in t and 'Livello della casa' in t and 'Attacco previsto' in t,'pagina della casa: «Cosa conta nella %» con le voci calcolate dal server')
+        ha=await pg.evaluate("()=>{const T=thrOf(myHouses()[0]);return !!(T&&T.atk_max!=null)}")
+        chk(('prossima' in t and 'Livello della casa' in t and 'Attacco previsto' in t) if ha else t=='','pagina della casa: «Cosa conta nella %» solo con i valori dati dal server (qui ci sono: '+str(ha)+')')
         t=await pg.evaluate("()=>{const d=document.createElement('div');d.innerHTML=tnHTML({bid:'home',home:true,level:2,def:69,bonus:0,pres:0,extra:0,condo:0,atk_min:60,atk_max:102,specials:[{k:'bruto',p:9.5},{k:'capo',p:10.3}],danni:{barricate:90,fossato:30},chance:24});return d.textContent}")
         chk('Livello della casa (2 × 12)' in t and '+24' in t and 'difese danneggiate' in t and 'barricate −90%' in t and 'Presidi' not in t,'limite spiegato (difese danneggiate) e solo le voci che contano')
         await pg.evaluate("()=>closeSheet()")
