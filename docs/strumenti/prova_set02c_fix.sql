@@ -26,8 +26,10 @@ select id e2 from world_compagni where nome = 'EspDue' \gset
 select id ev from world_compagni where nome = 'EspV' \gset
 select pg_temp.io(:U);
 -- tre casse vere del gioco vicino a fH1 (quelle di world_zombie_vicini, decise dal server)
-create temp table casse as select x->>'id' as id, (x->>'lat')::float as lat, (x->>'lon')::float as lon, row_number() over () as n
-  from (select json_array_elements(public.world_zombie_vicini(44.5 + g * 0.003, 11.3)->'L') x from generate_series(0, 6) g) y where x->>'k' = 'cassa';
+-- casse diverse tra loro (i quadretti vicini restituiscono a volte la stessa cassa due volte)
+create temp table casse as select id, lat, lon, row_number() over (order by id) as n from (
+  select distinct on (x->>'id') x->>'id' as id, (x->>'lat')::float as lat, (x->>'lon')::float as lon
+  from (select json_array_elements(public.world_zombie_vicini(44.5 + g * 0.003, 11.3)->'L') x from generate_series(0, 6) g) y where x->>'k' = 'cassa') z;
 select pg_temp.ok((select count(*) from casse) >= 3, 'ci sono almeno 3 casse vicino a casa per la prova');
 select id c1 from casse where n = 1 \gset
 select id c2 from casse where n = 2 \gset
