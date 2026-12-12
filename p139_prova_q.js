@@ -133,10 +133,12 @@ const _m3SyncPQ=m3Sync;m3Sync=function(Lr,c0,m){
 const _zmPosPQ=zmPos;zmPos=function(){if(PQ.on&&PQ.dove&&!(typeof LENTE!=='undefined'&&LENTE.on)&&!(typeof GM!=='undefined'&&GM.on))return{lat:PQ.dove.lat,lon:PQ.dove.lon};return _zmPosPQ.apply(this,arguments);};
 /* vai al posto: 3D acceso, vista inclinata, zombie ricaricati lì */
 function pqVai(k){const P=PQ_POSTI[k];const lm=window.__mf;if(!P||!lm||!lm.map){toast('Apri la Mappa');return;}const m=lm.map;PQ.dove=P;
+  /* come "Portami lì" (p136): vista di visita, il GPS non la sposta più; "↩ Torna da me" riporta dove sei */
+  try{if(typeof VMP!=='undefined'){if(VMP.mode==='ord'&&typeof mvVista==='function')VMP.vista=mvVista(m);VMP.mode='vis';VMP.vis={lat:P.lat,lon:P.lon,bid:null,nome:P.n};if(typeof mvBar==='function')mvBar();}}catch(e){}
   m._zshFermo=1;try{if(!m3On(m)){const b=document.querySelector('.lm-3d');if(b)b.click();}}catch(e){}
   m.jumpTo({center:[P.lon,P.lat],zoom:P.z||17.3,pitch:60,bearing:P.b});
   try{zmLoad(true).then(()=>{try{zmMarks();}catch(e){}});}catch(e){}pqLoad().catch(()=>toast('Modelli non caricati'));pqBar();}
-function pqEsci(){PQ.dove=null;try{localStorage.removeItem('zsh_provaq');}catch(e){}PQ.on=false;document.body.classList.remove('pqon');const b=document.querySelector('.pqbar');if(b)b.remove();
+function pqEsci(){PQ.dove=null;try{if(typeof VMP!=='undefined'&&VMP.mode==='vis')mvTorna();}catch(e){}try{localStorage.removeItem('zsh_provaq');}catch(e){}PQ.on=false;document.body.classList.remove('pqon');const b=document.querySelector('.pqbar');if(b)b.remove();
   toast('Prova grafica spenta');setTimeout(()=>location.replace(location.pathname),500);}
 function pqBar(){if(!PQ.on||S.tab!=='mappa')return;const lm=window.__mf;if(!lm||!lm.map)return;const host=lm.map.getContainer().parentNode||document.body;
   let b=host.querySelector('.pqbar');if(!b){b=document.createElement('div');b.className='pqbar';host.appendChild(b);
