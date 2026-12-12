@@ -38,8 +38,10 @@ function pqCuoci(s){const fatti=new Set();const pix=new Map();
       col[i*3]=Math.pow(d[k]/255,2.2);col[i*3+1]=Math.pow(d[k+1]/255,2.2);col[i*3+2]=Math.pow(d[k+2]/255,2.2);}
     m.geometry.setAttribute('color',new THREE.BufferAttribute(col,3));fatti.add(mt);});
   /* solo dopo aver letto tutte le parti: più parti usano lo stesso materiale */
-  fatti.forEach(mt=>{mt.map=null;mt.vertexColors=true;mt.color.set(0xffffff);mt.needsUpdate=true;});}
-function pqPrepZ(g){const s=g.scene;pqCuoci(s);pqLuce(s,.35);const b=new THREE.Box3().setFromObject(s);const h=(b.max.y-b.min.y)||1;
+  /* materiale semplice come gli altri modelli della mappa (MeshStandard sulla tela della mappa esce viola) */
+  const nuovo=new Map();fatti.forEach(mt=>nuovo.set(mt,new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x1a1a1a})));
+  s.traverse(m=>{if(m.isMesh&&nuovo.has(m.material))m.material=nuovo.get(m.material);});}
+function pqPrepZ(g){const s=g.scene;pqCuoci(s);const b=new THREE.Box3().setFromObject(s);const h=(b.max.y-b.min.y)||1;
   return{scene:s,anim:g.animations,k:1.8/h,y0:-b.min.y};}
 function pqClip(Z,n){return(Z.anim||[]).find(a=>a.name===n);}
 /* un modello zombie con le sue animazioni */
@@ -53,10 +55,10 @@ function pqAnello(g,on){const u=g.userData;if(on&&!u.ring){const r=new THREE.Mes
     r.rotation.x=-Math.PI/2;r.position.y=.05;r.renderOrder=5;u.inner.add(r);u.ring=r;}if(!on&&u.ring){u.inner.remove(u.ring);u.ring=null;}}
 /* auto abbandonata: colori spenti verso la ruggine, finestrini scuri, storta (gomma a terra) */
 function pqAuto(i,h){const o=PQ.M.a[i%2].clone(true);const rug=new THREE.Color(0x5a3a26);
-  o.traverse(m=>{if(!m.isMesh)return;const arr=Array.isArray(m.material)?m.material:[m.material];m.material=arr.map(mt=>{const n=mt.clone();const nm=(mt.name||'').toLowerCase();
+  o.traverse(m=>{if(!m.isMesh)return;const arr=Array.isArray(m.material)?m.material:[m.material];m.material=arr.map(mt=>{const n=new THREE.MeshLambertMaterial({color:mt.color?mt.color.clone():0x888888});n.name=mt.name;const nm=(mt.name||'').toLowerCase();
     if(n.color){if(/window|glass/.test(nm))n.color.set(0x1b2024);else if(/light/.test(nm))n.color.set(0x3a3020);else n.color.lerp(rug,.55).multiplyScalar(.8);}
     if('roughness' in n)n.roughness=1;if('metalness' in n)n.metalness=.1;if(n.emissive)n.emissive.set(0);return n;});if(m.material.length===1)m.material=m.material[0];});
-  pqLuce(o,.35);const g=new THREE.Group();g.add(o);o.scale.setScalar(1.3);o.rotation.z=(h&1?1:-1)*.09;o.rotation.x=.05;o.position.y=-.05;return g;}
+  pqLuce(o,.25);const g=new THREE.Group();g.add(o);o.scale.setScalar(1.3);o.rotation.z=(h&1?1:-1)*.09;o.rotation.x=.05;o.position.y=-.05;return g;}
 /* scena dell'incrocio (auto + barile in fiamme), ricostruita quando cambia il posto o l'origine dei modelli */
 function pqScena(Lr,c0){const P=PQ.dove;if(!P||!PQ.M){if(PQ.auto){Lr.sc.remove(PQ.auto);PQ.auto=null;}return;}
   const key=P.n+'|'+c0.lat.toFixed(5)+','+c0.lon.toFixed(5);if(PQ.auto&&PQ.autoC===key&&PQ.auto.parent===Lr.sc)return;
