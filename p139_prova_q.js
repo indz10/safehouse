@@ -45,7 +45,7 @@ function pqPrepZ(g){const s=g.scene;pqCuoci(s);const b=new THREE.Box3().setFromO
   return{scene:s,anim:g.animations,k:1.8/h,y0:-b.min.y};}
 function pqClip(Z,n){return(Z.anim||[]).find(a=>a.name===n);}
 /* un modello zombie con le sue animazioni */
-function pqZombie(z,i){const Z=PQ.M.z[(i+(String(z.tipo||'').length))%2];const o=THREE_GLTF.SkeletonUtils.clone(Z.scene);
+function pqZombie(z,i){let h=0;String(z.id).split('').forEach(c=>{h=(h*31+c.charCodeAt(0))|0;});const Z=PQ.M.z[Math.abs(h)%5<3?0:1];const o=THREE_GLTF.SkeletonUtils.clone(Z.scene);
   const inner=new THREE.Group();o.scale.setScalar(Z.k);o.position.y=Z.y0*Z.k;inner.add(o);const g=new THREE.Group();g.add(inner);
   const mix=new THREE.AnimationMixer(o);const cam=(i%2===0);const a=mix.clipAction(pqClip(Z,cam?'Walk':'Idle'));a.time=(i*.37)%1;a.play();
   g.userData={pq:1,inner,mix,cam,base:a,Z,ph:i*1.3};return g;}
@@ -110,13 +110,15 @@ function pqEsci(){PQ.dove=null;try{localStorage.removeItem('zsh_provaq');}catch(
   toast('Prova grafica spenta');setTimeout(()=>location.replace(location.pathname),500);}
 function pqBar(){if(!PQ.on||S.tab!=='mappa')return;const lm=window.__mf;if(!lm||!lm.map)return;const host=lm.map.getContainer().parentNode||document.body;
   let b=host.querySelector('.pqbar');if(!b){b=document.createElement('div');b.className='pqbar';host.appendChild(b);
-    b.addEventListener('click',e=>{const t=e.target.closest('[data-pq]');if(!t)return;e.stopPropagation();const v=t.dataset.pq;if(v==='x')pqEsci();else pqVai(v);});}
+    b.addEventListener('click',e=>{const t=e.target.closest('[data-pq]');if(!t)return;e.stopPropagation();const v=t.dataset.pq;if(v==='x')pqEsci();else if(v==='nomi'){PQ.nomi=!PQ.nomi;pqNomi(true);pqBar();}else pqVai(v);});}
   const st=PQ.err?'⚠️ '+esc(PQ.err).slice(0,40):PQ.M?(PQ.dove?esc(PQ.dove.n):'Scegli un posto'):'Carico i modelli…';
-  const h=`<b>🧪 Prova grafica</b><small>${st}</small><span><button type="button" data-pq="volta" class="${PQ.dove===PQ_POSTI.volta?'on':''}">📍 Volta</button><button type="button" data-pq="estero" class="${PQ.dove===PQ_POSTI.estero?'on':''}">🌍 Estero</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>`;
+  const h=`<b>🧪 Prova grafica</b><small>${st}</small><span><button type="button" data-pq="volta" class="${PQ.dove===PQ_POSTI.volta?'on':''}">📍 Volta</button><button type="button" data-pq="estero" class="${PQ.dove===PQ_POSTI.estero?'on':''}">🌍 Estero</button><button type="button" data-pq="nomi" class="${PQ.nomi?'on':''}">${PQ.nomi?'🙈 Nomi nascosti':'🏷️ Nascondi nomi'}</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>${PQ.dove?'<em>👁️ Vista di anteprima: non è dove sei col GPS. Per combattere valgono le distanze vere del gioco.</em>':''}`;
   if(b.dataset.h!==h){b.innerHTML=h;b.dataset.h=h;}}
-/* modelli sempre sopra gli strati aggiunti dopo (altrimenti uno strato semitrasparente li tinge di viola sopra gli edifici) */
-function pqSopra(){const lm=window.__mf;const m=lm&&lm.map;if(!m||!m.getLayer||!m.getLayer('zw3'))return;try{const L=m.getStyle().layers;const i=L.findIndex(l=>l.id==='zw3');if(i>=0&&L.slice(i+1).some(l=>l.type==='fill-extrusion'||l.type==='fill'))m.moveLayer('zw3');}catch(e){}}
-zEvery(()=>{try{if(!PQ.on||document.hidden)return;if(S.tab==='mappa'){pqLoad().catch(()=>{});pqBar();pqSopra();}pqLente();}catch(e){}},1000,'prova-q');
+/* 🏷️ nascondi i nomi delle vie (per provare se l'incrocio si riconosce lo stesso): solo le scritte delle strade */
+function pqNomi(forza){const lm=window.__mf;const m=lm&&lm.map;if(!m||!m.getStyle)return;const v=PQ.nomi?'none':'visible';
+  try{m.getStyle().layers.forEach(l=>{if(l.type!=='symbol')return;const sl=l['source-layer']||'';if(sl!=='transportation_name'&&!/^(mu-nomi|nomi|road.*label|highway.*name)/.test(l.id))return;
+    if(forza||m.getLayoutProperty(l.id,'visibility')!==v)m.setLayoutProperty(l.id,'visibility',v);});}catch(e){}}
+zEvery(()=>{try{if(!PQ.on||document.hidden)return;if(S.tab==='mappa'){pqLoad().catch(()=>{});pqBar();if(PQ.nomi)pqNomi();}pqLente();}catch(e){}},1000,'prova-q');
 /* 📷 nella Lente: lo stesso modello animato al posto dell'emoji (un solo disegnatore, copiato in ogni zombie) */
 function pqLente(){const L=typeof LENTE!=='undefined'&&LENTE;if(!L||!L.on||!L.root||!PQ.M){if(PQ.ln&&PQ.ln.run)PQ.ln.run=false;return;}
   L.root.classList.add('pq');if(PQ.ln&&PQ.ln.run)return;
@@ -132,7 +134,7 @@ function pqLente(){const L=typeof LENTE!=='undefined'&&LENTE;if(!L||!L.on||!L.ro
       const c=S2.fr[i]||(S2.fr[i]=Object.assign(document.createElement('canvas'),{width:120,height:160}));const x=c.getContext('2d');x.clearRect(0,0,120,160);x.drawImage(S2.cv,0,0);return c;});
     const vivi=new Set();ZM.els.forEach((el,id)=>{if(el.classList.contains('cassa'))return;const z=ZM.L.find(x=>x.id===id);if(!z||z.tipo==='cane')return;vivi.add(id);
       let c=lay.querySelector(`canvas[data-id="${CSS.escape(String(id))}"]`);if(!c){c=document.createElement('canvas');c.width=120;c.height=160;c.dataset.id=id;lay.appendChild(c);}
-      c.style.transform=el.style.transform;const x=c.getContext('2d');x.clearRect(0,0,120,160);x.drawImage(fr[(String(z.tipo||'').length)%2],0,0);});
+      c.style.transform=el.style.transform;const x=c.getContext('2d');x.clearRect(0,0,120,160);let hh=0;String(id).split('').forEach(ch=>{hh=(hh*31+ch.charCodeAt(0))|0;});x.drawImage(fr[Math.abs(hh)%5<3?0:1],0,0);});
     lay.querySelectorAll('canvas[data-id]').forEach(c=>{if(!vivi.has(c.dataset.id))c.remove();});}catch(e){PQ.err=String(e&&e.message||e);}
     requestAnimationFrame(giro);};requestAnimationFrame(giro);}
 </script>
