@@ -28,7 +28,14 @@ function qtNoDoppi(m){if(!m||m._qtnd)return;m._qtnd=1;const eq=(a,b)=>{try{retur
   m.setPaintProperty=function(id,k,v,o){try{if(m.getLayer(id)&&eq(m.getPaintProperty(id,k),v)){QT.saltati++;return m;}}catch(e){}return sp(id,k,v,o);};
   if(li)m.setLight=function(v,o){try{if(eq(m._qtLuce,v)){QT.saltati++;return m;}}catch(e){}m._qtLuce=JSON.parse(JSON.stringify(v));return li(v,o);};}
 QT.saltati=0;
-zEvery(()=>{try{const lm=window.__mf;if(lm&&lm.map)qtNoDoppi(lm.map);}catch(e){}},1000,'mappa-no-doppi');
+/* 6) col terreno acceso gli strati 3D (Three.js: zombie, scenografia, fortezze) stanno in cima: MapLibre disegna a gruppi gli strati
+   stesi sul rilievo (fondo, aree, strade, rilievo, edifici) e uno strato personalizzato in mezzo spezzava i gruppi (strade ed edifici
+   sparivano o uscivano stirati). Verificato: con lo strato in cima il terreno si disegna giusto. Si sposta solo se serve. */
+const QT_STESI={background:1,fill:1,line:1,raster:1,hillshade:1,'fill-extrusion':1};
+function qtCima(m){try{if(!m.getTerrain||!m.getTerrain())return;const L=m.getStyle().layers;let primo=-1;
+  for(let i=0;i<L.length;i++){if(L[i].type==='custom'){primo=i;break;}}if(primo<0)return;
+  if(!L.slice(primo+1).some(l=>QT_STESI[l.type]))return;L.filter(l=>l.type==='custom').forEach(l=>{try{m.moveLayer(l.id);QT.spostati=(QT.spostati||0)+1;}catch(e){}});}catch(e){}}
+zEvery(()=>{try{const lm=window.__mf;if(lm&&lm.map){qtNoDoppi(lm.map);qtCima(lm.map);}}catch(e){}},1000,'mappa-no-doppi');
 /* 2) 3D del Mondo: applicato una volta, non a ogni 'styledata' (prima: styledata → w3Apply → nuovo styledata → …, e p2Edifici
    rimetteva le sue altezze: un giro continuo). Si riapplica solo se gli strati 3D mancano (stile ricaricato) o si spegne/riaccende */
 const _w3ApplyQT=w3Apply;w3Apply=function(m,on){try{if(on&&m&&m._qtw3&&m.getLayer&&m.getLayer('w3-tetto')&&m.getLayoutProperty('w3-tetto','visibility')!=='none')return;}catch(e){}
@@ -76,5 +83,5 @@ try{qtTreDentro();}catch(e){}
 (function(){if(!/[?&]fps=1/.test(location.search))return;const F=[];let last=performance.now();const el=document.createElement('div');el.className='qtfps';
   const loop=t=>{F.push(t-last);last=t;if(F.length>240)F.shift();requestAnimationFrame(loop);};requestAnimationFrame(loop);
   setInterval(()=>{if(!document.body.contains(el))document.body.appendChild(el);const f=F.slice().sort((a,b)=>a-b);const q=p=>f.length?f[Math.floor(f.length*p)].toFixed(0):'-';
-    const m=window.__mf&&window.__mf.map;el.textContent=`⏱ ${q(.5)} ms · 95° ${q(.95)} · >50ms ${F.filter(x=>x>50).length}/${F.length} · stili saltati ${QT.saltati} · quote ${QT.lettureUltime}`+(m?` · terreno ${m.getTerrain()?'sì':'no'}`:'');},1000);})();
+    const m=window.__mf&&window.__mf.map;el.textContent=`⏱ ${q(.5)} ms · 95° ${q(.95)} · >50ms ${F.filter(x=>x>50).length}/${F.length} · stili saltati ${QT.saltati} · quote ${QT.lettureUltime} · spostati ${QT.spostati||0}`+(m?` · terreno ${m.getTerrain()?'sì':'no'}`:'');},1000);})();
 </script>
