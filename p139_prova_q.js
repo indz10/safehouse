@@ -15,7 +15,11 @@
 const PQ={on:false,dove:null,M:null,P:null,err:null,sel:null,selT:0,t:0,auto:null,autoC:null,ln:null};
 const PQ_POSTI={
   volta:{n:'Volta Mantovana · Piazza Italia',lat:45.32176,lon:10.65818,b:-25,auto:[[7,4,.7],[-9,-5,2.3]]},
-  estero:{n:'Riquewihr (Francia)',lat:48.16673,lon:7.29792,b:20,auto:[[5,3,.4],[-6,-4,1.9]]}};
+  estero:{n:'Riquewihr (Francia)',lat:48.16673,lon:7.29792,b:20,auto:[[5,3,.4],[-6,-4,1.9]]},
+  lamon:{n:'Lamon (BL) · pendio',lat:46.04745,lon:11.75055,b:160,z:16.6,auto:[[8,5,.9],[-10,-6,2.4]]},
+  garda:{n:'Malcesine · riva del Garda',lat:45.76345,lon:10.80935,b:-70,z:16.4,auto:[[10,4,.5],[-12,-3,2.2]]},
+  costa:{n:'Cassis (Francia) · costa',lat:43.21410,lon:5.53780,b:200,z:16.4,auto:[[9,3,.6],[-9,-5,2.0]]}};
+const PQ_TASTI=[['volta','📍 Volta'],['estero','🇫🇷 Riquewihr'],['lamon','⛰️ Lamon'],['garda','🌊 Garda'],['costa','🏖️ Cassis']];
 (function(){try{const q=new URLSearchParams(location.search).get('prova');if(q==='q')localStorage.setItem('zsh_provaq','1');if(q==='0')localStorage.removeItem('zsh_provaq');
   PQ.on=localStorage.getItem('zsh_provaq')==='1';}catch(e){}if(PQ.on)document.body&&document.body.classList.add('pqon');})();
 function pqScript(src){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s);});}
@@ -71,11 +75,19 @@ function pqAuto(i,h){const o=PQ.M.a[i%2].clone(true);const rug=new THREE.Color(0
   const g=new THREE.Group();g.add(o,pqOmbra(2.6,5.2));o.scale.setScalar(1.3);o.rotation.z=(h&1?1:-1)*.09;o.rotation.x=.05;o.position.y=-.05;return g;}
 /* scena dell'incrocio (auto + barile in fiamme), ricostruita quando cambia il posto o l'origine dei modelli */
 function pqScena(Lr,c0){const P=PQ.dove;if(!P||!PQ.M){if(PQ.auto){Lr.sc.remove(PQ.auto);PQ.auto=null;}return;}
-  const key=P.n+'|'+c0.lat.toFixed(5)+','+c0.lon.toFixed(5);if(PQ.auto&&PQ.autoC===key&&PQ.auto.parent===Lr.sc)return;
+  const key=P.n+'|'+c0.lat.toFixed(5)+','+c0.lon.toFixed(5);if(PQ.auto&&PQ.autoC===key&&PQ.auto.parent===Lr.sc&&(PQ.auto.children.length>1||Date.now()-PQ.autoT<2500))return;PQ.autoT=Date.now();
   if(PQ.auto)Lr.sc.remove(PQ.auto);const g=PQ.auto=new THREE.Group();PQ.autoC=key;Lr.sc.add(g);
   const kx=111320*Math.cos(c0.lat*Math.PI/180),ky=110540;const cx=(P.lon-c0.lon)*kx,cz=-(P.lat-c0.lat)*ky;
-  P.auto.forEach(([dx,dz,r],i)=>{const a=pqAuto(i,i+3);a.position.set(cx+dx,0,cz+dz);a.rotation.y=r;a.userData.base=1;g.add(a);});
+  /* ogni auto va sul punto di strada vera più vicino (entro 40 m) e ne prende la direzione: mai in acqua o dentro una casa */
+  const strade=pqStrade(c0);P.auto.forEach(([dx,dz,r],i)=>{let x=cx+dx,z=cz+dz,ry=r;const q=pqSuStrada(strade,x,z,40);if(strade.length&&!q)return;if(q){x=q.x;z=q.z;ry=q.a+(i?Math.PI:0)+(i?.25:-.2);}
+    const a=pqAuto(i,i+3);a.position.set(x,0,z);a.rotation.y=ry;a.userData.base=1;g.add(a);});
   try{const b=apoBarile();b.add(apoFumo());b.position.set(cx+2,0,cz-7);b.userData.base=1;b.userData.fuoco2=1;g.add(b);}catch(e){}}
+function pqStrade(c0){const lm=window.__mf;const m=lm&&lm.map;if(!m)return[];let F=[];try{F=m.querySourceFeatures('omt',{sourceLayer:'transportation'});}catch(e){}
+  const kx=111320*Math.cos(c0.lat*Math.PI/180),ky=110540;const out=[];F.forEach(f=>{const cl=f.properties&&f.properties.class;if(!/^(primary|secondary|tertiary|minor|service)$/.test(cl||''))return;
+    const G=f.geometry;const L=G.type==='LineString'?[G.coordinates]:G.type==='MultiLineString'?G.coordinates:[];
+    L.forEach(l=>{for(let i=1;i<l.length;i++)out.push([(l[i-1][0]-c0.lon)*kx,-(l[i-1][1]-c0.lat)*ky,(l[i][0]-c0.lon)*kx,-(l[i][1]-c0.lat)*ky]);});});return out;}
+function pqSuStrada(S2,x,z,max){let b=null;S2.forEach(([ax,az,bx,bz])=>{const dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz;if(!L2)return;const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L2));
+  const px=ax+dx*t,pz=az+dz*t,d=Math.hypot(x-px,z-pz);if(d<=max&&(!b||d<b.d))b={x:px,z:pz,d,a:-Math.atan2(dz,dx)+Math.PI/2};});return b;}
 /* misure sullo schermo: dove sta uno zombie e quanto è alto in pixel */
 function pqMpp(m){const c=m.getCenter();return 40075016.686*Math.cos(c.lat*Math.PI/180)/(512*Math.pow(2,m.getZoom()));}
 function pqTrova(m,px,py){const L=((typeof ZM!=='undefined'&&ZM.L)||[]).filter(z=>!z.preso&&z.k!=='cassa');if(!L.length)return null;
@@ -107,7 +119,7 @@ const _m3SyncPQ=m3Sync;m3Sync=function(Lr,c0,m){
   /* scenografia di p138: auto e zombie a cubetti sostituiti dai modelli Quaternius (stesso posto, stessa grandezza) */
   try{if(typeof S3!=='undefined'&&S3.g){S3.g.children.slice().forEach((o,i)=>{const t=o.userData.t;if(o.userData.pqs||(t!==0&&t!==5&&t!==4))return;
       let n;if(t===4){n=pqZombie({id:'s'+i,tipo:''},i*3);n.userData.scena=1;}else n=pqAuto(i,o.userData.h||i);
-      n.position.copy(o.position);n.rotation.y=o.rotation.y;n.userData.base=t===4?.9:1;n.userData.pqs=1;n.userData.t=t;S3.g.remove(o);S3.g.add(n);});
+      n.position.copy(o.position);n.rotation.y=o.rotation.y+(t===4?0:Math.PI/2);/* auto a cubetti lunghe sull'asse x, quelle Quaternius sull'asse z */n.userData.base=t===4?.9:1;n.userData.pqs=1;n.userData.t=t;S3.g.remove(o);S3.g.add(n);});
     S3.zombie=S3.zombie.filter(z=>z.parent===S3.g);
     S3.g.children.forEach(o=>{const u=o.userData;if(u.scena&&u.mix){u.mix.update(dt);if(u.cam){const a=now*.25+u.ph;u.inner.position.set(Math.cos(a)*2,0,Math.sin(a)*2);u.inner.rotation.y=-a;}}});}}catch(e){PQ.err=String(e&&e.message||e);}
   Object.entries(Lr.obj).forEach(([id,g])=>{const u=g.userData;if(!u||!u.pq)return;g.position.y=0;u.mix.update(dt);
@@ -122,7 +134,7 @@ const _zmPosPQ=zmPos;zmPos=function(){if(PQ.on&&PQ.dove&&!(typeof LENTE!=='undef
 /* vai al posto: 3D acceso, vista inclinata, zombie ricaricati lì */
 function pqVai(k){const P=PQ_POSTI[k];const lm=window.__mf;if(!P||!lm||!lm.map){toast('Apri la Mappa');return;}const m=lm.map;PQ.dove=P;
   m._zshFermo=1;try{if(!m3On(m)){const b=document.querySelector('.lm-3d');if(b)b.click();}}catch(e){}
-  m.jumpTo({center:[P.lon,P.lat],zoom:17.3,pitch:60,bearing:P.b});
+  m.jumpTo({center:[P.lon,P.lat],zoom:P.z||17.3,pitch:60,bearing:P.b});
   try{zmLoad(true).then(()=>{try{zmMarks();}catch(e){}});}catch(e){}pqLoad().catch(()=>toast('Modelli non caricati'));pqBar();}
 function pqEsci(){PQ.dove=null;try{localStorage.removeItem('zsh_provaq');}catch(e){}PQ.on=false;document.body.classList.remove('pqon');const b=document.querySelector('.pqbar');if(b)b.remove();
   toast('Prova grafica spenta');setTimeout(()=>location.replace(location.pathname),500);}
@@ -130,7 +142,7 @@ function pqBar(){if(!PQ.on||S.tab!=='mappa')return;const lm=window.__mf;if(!lm||
   let b=host.querySelector('.pqbar');if(!b){b=document.createElement('div');b.className='pqbar';host.appendChild(b);
     b.addEventListener('click',e=>{const t=e.target.closest('[data-pq]');if(!t)return;e.stopPropagation();const v=t.dataset.pq;if(v==='x')pqEsci();else if(v==='nomi'){PQ.nomi=!PQ.nomi;pqNomi(true);pqBar();}else pqVai(v);});}
   const st=PQ.err?'⚠️ '+esc(PQ.err).slice(0,40):PQ.M?(PQ.dove?esc(PQ.dove.n):'Scegli un posto'):'Carico i modelli…';
-  const h=`<b>🧪 ${st}</b><span><button type="button" data-pq="volta" class="${PQ.dove===PQ_POSTI.volta?'on':''}">📍 Volta</button><button type="button" data-pq="estero" class="${PQ.dove===PQ_POSTI.estero?'on':''}">🌍 Estero</button><button type="button" data-pq="nomi" class="${PQ.nomi?'on':''}">${PQ.nomi?'🙈 Nomi':'🏷️ Nomi'}</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>${PQ.dove?'<em>👁️ Vista di anteprima, non la tua posizione GPS</em>':''}`;
+  const h=`<b>🧪 ${st}</b><span class="pqposti">${PQ_TASTI.map(([k,t])=>`<button type="button" data-pq="${k}" class="${PQ.dove===PQ_POSTI[k]?'on':''}">${t}</button>`).join('')}</span><span><button type="button" data-pq="nomi" class="${PQ.nomi?'on':''}">${PQ.nomi?'🙈 Nomi':'🏷️ Nomi'}</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>${PQ.dove?'<em>👁️ Vista di anteprima, non la tua posizione GPS</em>':''}`;
   if(b.dataset.h!==h){b.innerHTML=h;b.dataset.h=h;}}
 /* 🏷️ nascondi i nomi delle vie (per provare se l'incrocio si riconosce lo stesso): solo le scritte delle strade */
 function pqNomi(forza){document.body.classList.toggle('pqnomi',!!PQ.nomi);const lm=window.__mf;const m=lm&&lm.map;if(!m||!m.getStyle)return;const v=PQ.nomi?'none':'visible';
