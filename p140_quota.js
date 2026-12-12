@@ -32,9 +32,11 @@ QT.saltati=0;
    stesi sul rilievo (fondo, aree, strade, rilievo, edifici) e uno strato personalizzato in mezzo spezzava i gruppi (strade ed edifici
    sparivano o uscivano stirati). Verificato: con lo strato in cima il terreno si disegna giusto. Si sposta solo se serve. */
 const QT_STESI={background:1,fill:1,line:1,raster:1,hillshade:1,'fill-extrusion':1};
-function qtCima(m){try{if(!m.getTerrain||!m.getTerrain())return;const L=m.getStyle().layers;let primo=-1;
-  for(let i=0;i<L.length;i++){if(L[i].type==='custom'){primo=i;break;}}if(primo<0)return;
-  if(!L.slice(primo+1).some(l=>QT_STESI[l.type]))return;L.filter(l=>l.type==='custom').forEach(l=>{try{m.moveLayer(l.id);QT.spostati=(QT.spostati||0)+1;}catch(e){}});}catch(e){}}
+function qtCima(m){try{if(!m.getTerrain||!m.getTerrain())return;
+  /* getStyle() non elenca gli strati personalizzati: si usa l'ordine interno della mappa */
+  const ids=(m.style&&m.style._order)||[];const tipo=id=>{const l=m.getLayer(id);return l&&l.type;};let primo=-1;
+  for(let i=0;i<ids.length;i++){if(tipo(ids[i])==='custom'){primo=i;break;}}if(primo<0)return;
+  if(!ids.slice(primo+1).some(id=>QT_STESI[tipo(id)]))return;ids.filter(id=>tipo(id)==='custom').forEach(id=>{try{m.moveLayer(id);QT.spostati=(QT.spostati||0)+1;}catch(e){}});}catch(e){}}
 zEvery(()=>{try{const lm=window.__mf;if(lm&&lm.map){qtNoDoppi(lm.map);qtCima(lm.map);}}catch(e){}},1000,'mappa-no-doppi');
 /* 2) 3D del Mondo: applicato una volta, non a ogni 'styledata' (prima: styledata → w3Apply → nuovo styledata → …, e p2Edifici
    rimetteva le sue altezze: un giro continuo). Si riapplica solo se gli strati 3D mancano (stile ricaricato) o si spegne/riaccende */
