@@ -26,7 +26,10 @@ function pqLoad(){if(PQ.P)return PQ.P;PQ.P=(async()=>{await g3Load();if(!window.
   const[z1,z2,a1,a2]=await Promise.all(['modelli/zombie1.glb','modelli/zombie2.glb','modelli/auto1.glb','modelli/auto2.glb'].map(uno));
   const M={z:[z1,z2].map(pqPrepZ),a:[a1,a2].map(g=>g.scene)};PQ.M=M;return M;})().catch(e=>{PQ.err=String(e&&e.message||e);PQ.P=null;throw e;});return PQ.P;}
 /* zombie: misura e porta a 1,8 m, piedi a terra */
-function pqPrepZ(g){const s=g.scene;const b=new THREE.Box3().setFromObject(s);const h=(b.max.y-b.min.y)||1;
+/* più luce propria: sulla mappa scura i colori del modello restano leggibili */
+function pqLuce(s,k){s.traverse(m=>{if(!m.isMesh)return;const arr=Array.isArray(m.material)?m.material:[m.material];arr.forEach(mt=>{if(!mt.emissive)return;
+  if(mt.map){mt.emissiveMap=mt.map;mt.emissive.set(0xffffff);}else if(mt.color)mt.emissive.copy(mt.color);mt.emissiveIntensity=k;});});}
+function pqPrepZ(g){const s=g.scene;pqLuce(s,.55);const b=new THREE.Box3().setFromObject(s);const h=(b.max.y-b.min.y)||1;
   return{scene:s,anim:g.animations,k:1.8/h,y0:-b.min.y};}
 function pqClip(Z,n){return(Z.anim||[]).find(a=>a.name===n);}
 /* un modello zombie con le sue animazioni */
@@ -43,7 +46,7 @@ function pqAuto(i,h){const o=PQ.M.a[i%2].clone(true);const rug=new THREE.Color(0
   o.traverse(m=>{if(!m.isMesh)return;const arr=Array.isArray(m.material)?m.material:[m.material];m.material=arr.map(mt=>{const n=mt.clone();const nm=(mt.name||'').toLowerCase();
     if(n.color){if(/window|glass/.test(nm))n.color.set(0x1b2024);else if(/light/.test(nm))n.color.set(0x3a3020);else n.color.lerp(rug,.55).multiplyScalar(.8);}
     if('roughness' in n)n.roughness=1;if('metalness' in n)n.metalness=.1;if(n.emissive)n.emissive.set(0);return n;});if(m.material.length===1)m.material=m.material[0];});
-  const g=new THREE.Group();g.add(o);o.rotation.z=(h&1?1:-1)*.09;o.rotation.x=.05;o.position.y=-.05;return g;}
+  pqLuce(o,.35);const g=new THREE.Group();g.add(o);o.scale.setScalar(1.3);o.rotation.z=(h&1?1:-1)*.09;o.rotation.x=.05;o.position.y=-.05;return g;}
 /* scena dell'incrocio (auto + barile in fiamme), ricostruita quando cambia il posto o l'origine dei modelli */
 function pqScena(Lr,c0){const P=PQ.dove;if(!P||!PQ.M){if(PQ.auto){Lr.sc.remove(PQ.auto);PQ.auto=null;}return;}
   const key=P.n+'|'+c0.lat.toFixed(5)+','+c0.lon.toFixed(5);if(PQ.auto&&PQ.autoC===key&&PQ.auto.parent===Lr.sc)return;
