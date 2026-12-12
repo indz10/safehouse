@@ -61,6 +61,17 @@ const _m3SyncQT=m3Sync;m3Sync=function(Lr,c0,m){let r=_m3SyncQT.apply(this,argum
     const fissa=grp=>{if(!grp)return;grp.children.forEach(o=>{const u=o.userData;if(!u.qll)u.qll=qtLL(c0,o.position.x,o.position.z);o.position.y=qtQuota(m,u.qll[0],u.qll[1]);});};
     if(typeof S3!=='undefined')fissa(S3.g);if(typeof PQ!=='undefined')fissa(PQ.auto);}catch(e){}
   return r;};
+/* 5) Three.js sulla tela della mappa col terreno acceso: col terreno MapLibre disegna strade ed edifici su una tela nascosta
+   (framebuffer) che poi stende sui rilievi. Three.js, dopo resetState, ridisegnava sulla tela principale e lasciava legata
+   quella: strade ed edifici sparivano (restavano solo le scritte). Dopo ogni disegno si rimettono tela e misure di prima. */
+function qtTela(r){if(!r||r._qtTela)return;r._qtTela=1;const orig=r.render.bind(r);
+  r.render=function(sc,cam){const gl=r.getContext();let fb=null,vp=null;try{fb=gl.getParameter(gl.FRAMEBUFFER_BINDING);vp=gl.getParameter(gl.VIEWPORT);}catch(e){}
+    const out=orig(sc,cam);try{gl.bindFramebuffer(gl.FRAMEBUFFER,fb);if(vp)gl.viewport(vp[0],vp[1],vp[2],vp[3]);}catch(e){}return out;};}
+const _g3LoadQT=g3Load;g3Load=function(){return _g3LoadQT.apply(this,arguments).then(T=>{try{qtTreDentro();}catch(e){}return T;});};
+/* ogni renderer creato su una tela che non è sua (opzione context: è uno strato della mappa) viene sistemato */
+function qtTreDentro(){if(!window.THREE||THREE.__qtTela)return;const B=THREE.WebGLRenderer;
+  const R=function(o){const r=new B(o);if(o&&o.context)qtTela(r);return r;};R.prototype=B.prototype;try{THREE.WebGLRenderer=R;THREE.__qtTela=1;}catch(e){}}
+try{qtTreDentro();}catch(e){}
 /* misure in anteprima: ?fps=1 mostra tempo per fotogramma (mediana e 95°), scatti oltre 50 ms, cicli e timer attivi */
 (function(){if(!/[?&]fps=1/.test(location.search))return;const F=[];let last=performance.now();const el=document.createElement('div');el.className='qtfps';
   const loop=t=>{F.push(t-last);last=t;if(F.length>240)F.shift();requestAnimationFrame(loop);};requestAnimationFrame(loop);
