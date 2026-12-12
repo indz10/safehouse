@@ -114,7 +114,9 @@ function pqBar(){if(!PQ.on||S.tab!=='mappa')return;const lm=window.__mf;if(!lm||
   const st=PQ.err?'⚠️ '+esc(PQ.err).slice(0,40):PQ.M?(PQ.dove?esc(PQ.dove.n):'Scegli un posto'):'Carico i modelli…';
   const h=`<b>🧪 Prova grafica</b><small>${st}</small><span><button type="button" data-pq="volta" class="${PQ.dove===PQ_POSTI.volta?'on':''}">📍 Volta</button><button type="button" data-pq="estero" class="${PQ.dove===PQ_POSTI.estero?'on':''}">🌍 Estero</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>`;
   if(b.dataset.h!==h){b.innerHTML=h;b.dataset.h=h;}}
-zEvery(()=>{try{if(!PQ.on||document.hidden)return;if(S.tab==='mappa'){pqLoad().catch(()=>{});pqBar();}pqLente();}catch(e){}},1000,'prova-q');
+/* modelli sempre sopra gli strati aggiunti dopo (altrimenti uno strato semitrasparente li tinge di viola sopra gli edifici) */
+function pqSopra(){const lm=window.__mf;const m=lm&&lm.map;if(!m||!m.getLayer||!m.getLayer('zw3'))return;try{const L=m.getStyle().layers;if(L[L.length-1].id!=='zw3')m.moveLayer('zw3');}catch(e){}}
+zEvery(()=>{try{if(!PQ.on||document.hidden)return;if(S.tab==='mappa'){pqLoad().catch(()=>{});pqBar();pqSopra();}pqLente();}catch(e){}},1000,'prova-q');
 /* 📷 nella Lente: lo stesso modello animato al posto dell'emoji (un solo disegnatore, copiato in ogni zombie) */
 function pqLente(){const L=typeof LENTE!=='undefined'&&LENTE;if(!L||!L.on||!L.root||!PQ.M){if(PQ.ln&&PQ.ln.run)PQ.ln.run=false;return;}
   L.root.classList.add('pq');if(PQ.ln&&PQ.ln.run)return;
