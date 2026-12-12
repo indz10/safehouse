@@ -41,12 +41,22 @@ function pqCuoci(s){const fatti=new Set();const pix=new Map();
   /* materiale semplice come gli altri modelli della mappa (MeshStandard sulla tela della mappa esce viola) */
   const nuovo=new Map();fatti.forEach(mt=>nuovo.set(mt,new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x1a1a1a})));
   s.traverse(m=>{if(m.isMesh&&nuovo.has(m.material))m.material=nuovo.get(m.material);});}
-function pqPrepZ(g){const s=g.scene;pqCuoci(s);const b=new THREE.Box3().setFromObject(s);const h=(b.max.y-b.min.y)||1;
+/* texture originali: l'atlante Quaternius è fatto di quadratini di colore pieno, quindi si legge senza sfumare
+   (Nearest, niente mipmap: sfumando i quadratini vicini si mescolano e i colori "sporcano"). Colori sui vertici solo con ?vc=1 */
+function pqTex(s){s.traverse(m=>{if(!m.isMesh)return;(Array.isArray(m.material)?m.material:[m.material]).forEach(mt=>{const t=mt.map;
+  if(t){t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;}
+  if('roughness' in mt)mt.roughness=.92;if('metalness' in mt)mt.metalness=0;mt.needsUpdate=true;});});}
+PQ.vc=/[?&]vc=1/.test(location.search);
+/* ombra di contatto: macchia morbida sotto i piedi (una texture sola per tutti) */
+function pqOmbraTex(){if(PQ.ot)return PQ.ot;const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,2,32,32,31);
+  g.addColorStop(0,'rgba(0,0,0,.55)');g.addColorStop(.6,'rgba(0,0,0,.25)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);PQ.ot=new THREE.CanvasTexture(c);return PQ.ot;}
+function pqOmbra(w,l){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,l),new THREE.MeshBasicMaterial({map:pqOmbraTex(),transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.y=.03;m.renderOrder=1;return m;}
+function pqPrepZ(g){const s=g.scene;if(PQ.vc)pqCuoci(s);else pqTex(s);const b=new THREE.Box3().setFromObject(s);const h=(b.max.y-b.min.y)||1;
   return{scene:s,anim:g.animations,k:1.8/h,y0:-b.min.y};}
 function pqClip(Z,n){return(Z.anim||[]).find(a=>a.name===n);}
 /* un modello zombie con le sue animazioni */
 function pqZombie(z,i){const Z=PQ.M.z[i%3===1?1:0];const o=THREE_GLTF.SkeletonUtils.clone(Z.scene);
-  const inner=new THREE.Group();o.scale.setScalar(Z.k);o.position.y=Z.y0*Z.k;inner.add(o);const g=new THREE.Group();g.add(inner);
+  const inner=new THREE.Group();o.scale.setScalar(Z.k);o.position.y=Z.y0*Z.k;inner.add(o,pqOmbra(1.1,1.1));const g=new THREE.Group();g.add(inner);
   const mix=new THREE.AnimationMixer(o);const cam=(i%2===0);const a=mix.clipAction(pqClip(Z,cam?'Walk':'Idle'));a.time=(i*.37)%1;a.play();
   g.userData={pq:1,inner,mix,cam,base:a,Z,ph:i*1.3};return g;}
 function pqColpito(g){const u=g.userData;if(!u||!u.mix)return;const c=pqClip(u.Z,'HitReact');if(!c)return;const a=u.mix.clipAction(c);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=false;
@@ -55,10 +65,10 @@ function pqAnello(g,on){const u=g.userData;if(on&&!u.ring){const r=new THREE.Mes
     r.rotation.x=-Math.PI/2;r.position.y=.05;r.renderOrder=5;u.inner.add(r);u.ring=r;}if(!on&&u.ring){u.inner.remove(u.ring);u.ring=null;}}
 /* auto abbandonata: colori spenti verso la ruggine, finestrini scuri, storta (gomma a terra) */
 function pqAuto(i,h){const o=PQ.M.a[i%2].clone(true);const rug=new THREE.Color(0x5a3a26);
-  o.traverse(m=>{if(!m.isMesh)return;const arr=Array.isArray(m.material)?m.material:[m.material];m.material=arr.map(mt=>{const n=new THREE.MeshLambertMaterial({color:mt.color?mt.color.clone():0x888888});n.name=mt.name;const nm=(mt.name||'').toLowerCase();
+  o.traverse(m=>{if(!m.isMesh)return;const arr=Array.isArray(m.material)?m.material:[m.material];m.material=arr.map(mt=>{const n=new THREE.MeshStandardMaterial({color:mt.color?mt.color.clone():0x888888,roughness:.95,metalness:.15});n.name=mt.name;const nm=(mt.name||'').toLowerCase();
     if(n.color){if(/window|glass/.test(nm))n.color.set(0x1b2024);else if(/light/.test(nm))n.color.set(0x3a3020);else n.color.lerp(rug,.55).multiplyScalar(.8);}
     if('roughness' in n)n.roughness=1;if('metalness' in n)n.metalness=.1;if(n.emissive)n.emissive.set(0);return n;});if(m.material.length===1)m.material=m.material[0];});
-  pqLuce(o,.25);const g=new THREE.Group();g.add(o);o.scale.setScalar(1.3);o.rotation.z=(h&1?1:-1)*.09;o.rotation.x=.05;o.position.y=-.05;return g;}
+  const g=new THREE.Group();g.add(o,pqOmbra(2.6,5.2));o.scale.setScalar(1.3);o.rotation.z=(h&1?1:-1)*.09;o.rotation.x=.05;o.position.y=-.05;return g;}
 /* scena dell'incrocio (auto + barile in fiamme), ricostruita quando cambia il posto o l'origine dei modelli */
 function pqScena(Lr,c0){const P=PQ.dove;if(!P||!PQ.M){if(PQ.auto){Lr.sc.remove(PQ.auto);PQ.auto=null;}return;}
   const key=P.n+'|'+c0.lat.toFixed(5)+','+c0.lon.toFixed(5);if(PQ.auto&&PQ.autoC===key&&PQ.auto.parent===Lr.sc)return;
@@ -90,8 +100,16 @@ const _m3SyncPQ=m3Sync;m3Sync=function(Lr,c0,m){
   const L=((typeof ZM!=='undefined'&&ZM.L)||[]).filter(z=>!z.preso).slice(0,40);
   L.forEach((z,i)=>{if(z.k==='cassa'||z.tipo==='cane')return;const g=Lr.obj[z.id];if(g&&g.userData.pq)return;if(g)Lr.sc.remove(g);
     try{const n=pqZombie(z,i);Lr.obj[z.id]=n;Lr.sc.add(n);n.rotation.y=(i*1.7)%6.28;}catch(e){PQ.err=String(e&&e.message||e);}});
+  /* luce del cielo e del suolo: i materiali "veri" (MeshStandard) senza ambiente restano scuri e piatti */
+  if(!Lr._pqLuce){Lr._pqLuce=new THREE.HemisphereLight(0xd6dbe2,0x3b3329,1.15);Lr.sc.add(Lr._pqLuce);}
   const r=_m3SyncPQ.apply(this,arguments);
   const now=performance.now()/1000,dt=Math.min(.1,PQ.t?now-PQ.t:0);PQ.t=now;
+  /* scenografia di p138: auto e zombie a cubetti sostituiti dai modelli Quaternius (stesso posto, stessa grandezza) */
+  try{if(typeof S3!=='undefined'&&S3.g){S3.g.children.slice().forEach((o,i)=>{const t=o.userData.t;if(o.userData.pqs||(t!==0&&t!==5&&t!==4))return;
+      let n;if(t===4){n=pqZombie({id:'s'+i,tipo:''},i*3);n.userData.scena=1;}else n=pqAuto(i,o.userData.h||i);
+      n.position.copy(o.position);n.rotation.y=o.rotation.y;n.userData.base=t===4?.9:1;n.userData.pqs=1;n.userData.t=t;S3.g.remove(o);S3.g.add(n);});
+    S3.zombie=S3.zombie.filter(z=>z.parent===S3.g);
+    S3.g.children.forEach(o=>{const u=o.userData;if(u.scena&&u.mix){u.mix.update(dt);if(u.cam){const a=now*.25+u.ph;u.inner.position.set(Math.cos(a)*2,0,Math.sin(a)*2);u.inner.rotation.y=-a;}}});}}catch(e){PQ.err=String(e&&e.message||e);}
   Object.entries(Lr.obj).forEach(([id,g])=>{const u=g.userData;if(!u||!u.pq)return;g.position.y=0;u.mix.update(dt);
     if(u.cam){const a=now*.35+u.ph,R=3;u.inner.position.set(Math.cos(a)*R,0,Math.sin(a)*R);u.inner.rotation.y=-a;}
     if(PQ.sel===id&&!document.querySelector('#sheet.show,.sheet.show')&&Date.now()-PQ.selT>2500){pqAnello(g,false);PQ.sel=null;}});

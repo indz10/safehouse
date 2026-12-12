@@ -26,7 +26,7 @@ function s3Rifai(Lr,c0,m,cx,cy){if(S3.g)Lr.sc.remove(S3.g);const g=S3.g=new THRE
     const px=ax+(bx-ax)*k-uy*off*lato,py=ay+(by-ay)*k+ux*off*lato,ang=-Math.atan2(uy,ux);const tipo=(h>>8)%6;let o;
     try{if(tipo===0||tipo===5)o=apoAuto(h);else if(tipo===1)o=apoMacerie(h);else if(tipo===2){o=apoBarile();const f=apoFumo();o.add(f);S3.fuochi.push(o);}
       else if(tipo===3)o=apoBarricata(h);else{o=apoZombie(h);S3.zombie.push(o);}}catch(e){S3.err=String(e&&e.message||e);continue;}
-    o.position.set(px,0,py);o.rotation.y=ang+(tipo===0?(h%5-2)*.15:0);o.userData.base=o.scale.x;g.add(o);n++;}
+    o.position.set(px,0,py);o.rotation.y=ang+(tipo===0?(h%5-2)*.15:0);o.userData.base=o.scale.x;o.userData.t=tipo;o.userData.h=h;g.add(o);n++;}
   S3.n=n;return n;}
 function s3Aggiorna(Lr,c0,m){if(typeof apoAuto!=='function'||typeof apoHash!=='function')return 0;
   const on=m.getZoom()>=15&&!(typeof p2SenzaScena==='function'&&p2SenzaScena());if(!on){if(S3.g){Lr.sc.remove(S3.g);S3.g=null;S3.c=null;}return 0;}
