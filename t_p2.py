@@ -44,7 +44,7 @@ async def main():
         # casa abitata: luce e assi
         chk(await pg.evaluate("()=>{const s=window.__mf.map.getSource('p2-rif');return !!s}"),'casa abitata: luce accesa e assi (sorgente p2-rif)')
         # raggruppamento dei segnaposti affollati
-        await pg.evaluate("""()=>{const c=window.__mf.map.getContainer();for(let i=0;i<4;i++){const d=document.createElement('div');d.className='lm-zm p2prova';d.style.cssText='position:absolute;left:'+(150+i*6)+'px;top:300px;width:30px;height:30px';c.appendChild(d);}
+        await pg.evaluate("""()=>{const c=window.__mf.map.getContainer();for(let i=0;i<4;i++){const d=document.createElement('div');d.className='lm-posto p2prova';d.style.cssText='position:absolute;left:'+(150+i*6)+'px;top:300px;width:30px;height:30px';c.appendChild(d);}
           const d=document.createElement('div');d.className='lm-evt p2prova';d.style.cssText='position:absolute;left:153px;top:302px;width:30px;height:30px';c.appendChild(d);p2Gruppi();}""")
         r=await pg.evaluate("()=>{const D=[...document.querySelectorAll('.p2prova')];return{hid:D.filter(x=>x.classList.contains('p2-hid')).length,badge:(document.querySelector('.p2prova .p2n')||{}).textContent,evt:!document.querySelector('.lm-evt.p2prova').classList.contains('p2-hid')}}")
         chk(r['hid']==4 and r['badge']=='+4' and r['evt'],'5 segnaposti uno sopra l’altro: resta l’evento con «+4», gli altri nascosti')
