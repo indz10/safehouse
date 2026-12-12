@@ -22,7 +22,7 @@ async def main():
         def chk(c,t): ok.append((bool(c),t)); print(('ok: ' if c else 'FALLITA: ')+t)
         chk(await pg.evaluate("()=>PQ.on&&document.body.classList.contains('pqon')"),'prova accesa con ?prova=q')
         b=await pg.evaluate("()=>{const b=document.querySelector('.pqbar');return b?[...b.querySelectorAll('[data-pq]')].map(x=>x.dataset.pq):[]}")
-        chk(b==['volta','estero','lamon','garda','costa','nomi','x'],'barra con i 5 posti, 🏷️ Nomi e ✖: '+str(b))
+        chk(b==['volta','estero','lamon','garda','costa','rilievo','nomi','x'],'barra con i 5 posti, ⛰️ Rilievo, 🏷️ Nomi e ✖: '+str(b))
         await pg.evaluate("()=>document.querySelector('[data-pq=lamon]').click()");await pg.wait_for_timeout(600)
         v=await pg.evaluate("()=>{const m=window.__mf.map;const c=m.getCenter();return[c.lat,c.lng,m.getZoom(),m.getPitch(),(document.querySelector('.pqbar')||{}).innerText||'']}")
         chk(abs(v[0]-46.04745)<1e-5 and abs(v[1]-11.75055)<1e-5 and abs(v[2]-16.6)<1e-6 and v[3]==60,'⛰️ Lamon: centro, zoom 16,6 e inclinazione 60: '+str(v[:4]))

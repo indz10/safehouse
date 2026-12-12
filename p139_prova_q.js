@@ -142,10 +142,14 @@ function pqEsci(){PQ.dove=null;try{if(typeof VMP!=='undefined'&&VMP.mode==='vis'
   toast('Prova grafica spenta');setTimeout(()=>location.replace(location.pathname),500);}
 function pqBar(){if(!PQ.on||S.tab!=='mappa')return;const lm=window.__mf;if(!lm||!lm.map)return;const host=lm.map.getContainer().parentNode||document.body;
   let b=host.querySelector('.pqbar');if(!b){b=document.createElement('div');b.className='pqbar';host.appendChild(b);
-    b.addEventListener('click',e=>{const t=e.target.closest('[data-pq]');if(!t)return;e.stopPropagation();const v=t.dataset.pq;if(v==='x')pqEsci();else if(v==='nomi'){PQ.nomi=!PQ.nomi;pqNomi(true);pqBar();}else pqVai(v);});}
+    b.addEventListener('click',e=>{const t=e.target.closest('[data-pq]');if(!t)return;e.stopPropagation();const v=t.dataset.pq;if(v==='x')pqEsci();else if(v==='nomi'){PQ.nomi=!PQ.nomi;pqNomi(true);pqBar();}else if(v==='rilievo'){pqRilievo();}else pqVai(v);});}
   const st=PQ.err?'⚠️ '+esc(PQ.err).slice(0,40):PQ.M?(PQ.dove?esc(PQ.dove.n):'Scegli un posto'):'Carico i modelli…';
-  const h=`<b>🧪 ${st}</b><span class="pqposti">${PQ_TASTI.map(([k,t])=>`<button type="button" data-pq="${k}" class="${PQ.dove===PQ_POSTI[k]?'on':''}">${t}</button>`).join('')}</span><span><button type="button" data-pq="nomi" class="${PQ.nomi?'on':''}">${PQ.nomi?'🙈 Nomi':'🏷️ Nomi'}</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>${PQ.dove?'<em>👁️ Vista di anteprima, non la tua posizione GPS</em>':''}`;
+  const h=`<b>🧪 ${st}</b><span class="pqposti">${PQ_TASTI.map(([k,t])=>`<button type="button" data-pq="${k}" class="${PQ.dove===PQ_POSTI[k]?'on':''}">${t}</button>`).join('')}</span><span><button type="button" data-pq="rilievo" class="${pqRilievoOn()?'on':''}">⛰️ Rilievo</button><button type="button" data-pq="nomi" class="${PQ.nomi?'on':''}">${PQ.nomi?'🙈 Nomi':'🏷️ Nomi'}</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>${PQ.dove?'<em>👁️ Vista di anteprima, non la tua posizione GPS</em>':''}`;
   if(b.dataset.h!==h){b.innerHTML=h;b.dataset.h=h;}}
+/* ⛰️ rilievo acceso/spento sulla mappa del Mondo (stessa sorgente dem3 di p19), per confrontare sul telefono */
+function pqRilievoOn(){const lm=window.__mf;const m=lm&&lm.map;try{return!!(m&&m.getTerrain&&m.getTerrain());}catch(e){return false;}}
+function pqRilievo(){const lm=window.__mf;const m=lm&&lm.map;if(!m)return;try{if(pqRilievoOn())m.setTerrain(null);else if(m.getSource('dem3'))m.setTerrain({source:'dem3',exaggeration:1.4});else toast('Accendi prima il 3D');}catch(e){}
+  setTimeout(pqBar,300);toast(pqRilievoOn()?'⛰️ Rilievo acceso':'Rilievo spento');}
 /* 🏷️ nascondi i nomi delle vie (per provare se l'incrocio si riconosce lo stesso): solo le scritte delle strade */
 function pqNomi(forza){document.body.classList.toggle('pqnomi',!!PQ.nomi);const lm=window.__mf;const m=lm&&lm.map;if(!m||!m.getStyle)return;const v=PQ.nomi?'none':'visible';
   try{m.getStyle().layers.forEach(l=>{if(l.type!=='symbol'||/^p2-/.test(l.id))return;const sl=l['source-layer']||'';
