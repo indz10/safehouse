@@ -112,11 +112,13 @@ function pqBar(){if(!PQ.on||S.tab!=='mappa')return;const lm=window.__mf;if(!lm||
   let b=host.querySelector('.pqbar');if(!b){b=document.createElement('div');b.className='pqbar';host.appendChild(b);
     b.addEventListener('click',e=>{const t=e.target.closest('[data-pq]');if(!t)return;e.stopPropagation();const v=t.dataset.pq;if(v==='x')pqEsci();else if(v==='nomi'){PQ.nomi=!PQ.nomi;pqNomi(true);pqBar();}else pqVai(v);});}
   const st=PQ.err?'⚠️ '+esc(PQ.err).slice(0,40):PQ.M?(PQ.dove?esc(PQ.dove.n):'Scegli un posto'):'Carico i modelli…';
-  const h=`<b>🧪 Prova grafica</b><small>${st}</small><span><button type="button" data-pq="volta" class="${PQ.dove===PQ_POSTI.volta?'on':''}">📍 Volta</button><button type="button" data-pq="estero" class="${PQ.dove===PQ_POSTI.estero?'on':''}">🌍 Estero</button><button type="button" data-pq="nomi" class="${PQ.nomi?'on':''}">${PQ.nomi?'🙈 Nomi nascosti':'🏷️ Nascondi nomi'}</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>${PQ.dove?'<em>👁️ Vista di anteprima: non è dove sei col GPS. Per combattere valgono le distanze vere del gioco.</em>':''}`;
+  const h=`<b>🧪 ${st}</b><span><button type="button" data-pq="volta" class="${PQ.dove===PQ_POSTI.volta?'on':''}">📍 Volta</button><button type="button" data-pq="estero" class="${PQ.dove===PQ_POSTI.estero?'on':''}">🌍 Estero</button><button type="button" data-pq="nomi" class="${PQ.nomi?'on':''}">${PQ.nomi?'🙈 Nomi':'🏷️ Nomi'}</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>${PQ.dove?'<em>👁️ Vista di anteprima, non la tua posizione GPS</em>':''}`;
   if(b.dataset.h!==h){b.innerHTML=h;b.dataset.h=h;}}
 /* 🏷️ nascondi i nomi delle vie (per provare se l'incrocio si riconosce lo stesso): solo le scritte delle strade */
 function pqNomi(forza){const lm=window.__mf;const m=lm&&lm.map;if(!m||!m.getStyle)return;const v=PQ.nomi?'none':'visible';
-  try{m.getStyle().layers.forEach(l=>{if(l.type!=='symbol')return;const sl=l['source-layer']||'';if(sl!=='transportation_name'&&!/^(mu-nomi|nomi|road.*label|highway.*name)/.test(l.id))return;
+  try{m.getStyle().layers.forEach(l=>{if(l.type!=='symbol'||/^p2-/.test(l.id))return;const sl=l['source-layer']||'';
+    /* scritte delle strade: dai dati delle vie, con un testo (non le icone delle attività) */
+    if(!/^transportation/.test(sl)&&!/(nomi|road|street|via)/i.test(l.id))return;if(!m.getLayoutProperty(l.id,'text-field'))return;
     if(forza||m.getLayoutProperty(l.id,'visibility')!==v)m.setLayoutProperty(l.id,'visibility',v);});}catch(e){}}
 zEvery(()=>{try{if(!PQ.on||document.hidden)return;if(S.tab==='mappa'){pqLoad().catch(()=>{});pqBar();if(PQ.nomi)pqNomi();}pqLente();}catch(e){}},1000,'prova-q');
 /* 📷 nella Lente: lo stesso modello animato al posto dell'emoji (un solo disegnatore, copiato in ogni zombie) */
