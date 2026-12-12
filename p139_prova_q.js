@@ -28,8 +28,15 @@ function pqLoad(){if(PQ.P)return PQ.P;PQ.P=(async()=>{await g3Load();if(!window.
 /* zombie: misura e porta a 1,8 m, piedi a terra */
 /* più luce propria: sulla mappa scura i colori del modello restano leggibili */
 function pqLuce(s,k){s.traverse(m=>{if(!m.isMesh)return;const arr=Array.isArray(m.material)?m.material:[m.material];arr.forEach(mt=>{if(!mt.emissive)return;
-  if(mt.map){mt.emissiveMap=mt.map;mt.emissive.set(0xffffff);}else if(mt.color)mt.emissive.copy(mt.color);mt.emissiveIntensity=k;});});}
-function pqPrepZ(g){const s=g.scene;pqLuce(s,.55);const b=new THREE.Box3().setFromObject(s);const h=(b.max.y-b.min.y)||1;
+  if(mt.map){mt.emissiveMap=mt.map;mt.emissive.set(0xffffff);}else if(mt.vertexColors)mt.emissive.set(0x555555);else if(mt.color)mt.emissive.copy(mt.color);mt.emissiveIntensity=k;});});}
+/* colori della texture copiati sui vertici: sulla tela condivisa con la mappa le texture non si vedono (escono viola) */
+function pqCuoci(s){s.traverse(m=>{if(!m.isMesh)return;const mt=m.material,img=mt&&mt.map&&mt.map.image,uv=m.geometry.attributes.uv;if(!img||!uv)return;
+  const W=img.width,H=img.height;const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(img,0,0);const px=x.getImageData(0,0,W,H).data;
+  const n=uv.count,col=new Float32Array(n*3);for(let i=0;i<n;i++){let u=uv.getX(i)%1,v=uv.getY(i)%1;if(u<0)u+=1;if(v<0)v+=1;
+    const X=Math.min(W-1,Math.floor(u*W)),Y=Math.min(H-1,Math.floor((mt.map.flipY?1-v:v)*H));const k=(Y*W+X)*4;
+    col[i*3]=Math.pow(px[k]/255,2.2);col[i*3+1]=Math.pow(px[k+1]/255,2.2);col[i*3+2]=Math.pow(px[k+2]/255,2.2);}
+  m.geometry.setAttribute('color',new THREE.BufferAttribute(col,3));mt.map=null;mt.vertexColors=true;mt.color.set(0xffffff);mt.needsUpdate=true;});}
+function pqPrepZ(g){const s=g.scene;pqCuoci(s);pqLuce(s,.35);const b=new THREE.Box3().setFromObject(s);const h=(b.max.y-b.min.y)||1;
   return{scene:s,anim:g.animations,k:1.8/h,y0:-b.min.y};}
 function pqClip(Z,n){return(Z.anim||[]).find(a=>a.name===n);}
 /* un modello zombie con le sue animazioni */
