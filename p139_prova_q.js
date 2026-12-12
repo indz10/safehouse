@@ -115,7 +115,7 @@ function pqBar(){if(!PQ.on||S.tab!=='mappa')return;const lm=window.__mf;if(!lm||
   const h=`<b>🧪 ${st}</b><span><button type="button" data-pq="volta" class="${PQ.dove===PQ_POSTI.volta?'on':''}">📍 Volta</button><button type="button" data-pq="estero" class="${PQ.dove===PQ_POSTI.estero?'on':''}">🌍 Estero</button><button type="button" data-pq="nomi" class="${PQ.nomi?'on':''}">${PQ.nomi?'🙈 Nomi':'🏷️ Nomi'}</button><button type="button" data-pq="x" aria-label="Esci dalla prova">✖</button></span>${PQ.dove?'<em>👁️ Vista di anteprima, non la tua posizione GPS</em>':''}`;
   if(b.dataset.h!==h){b.innerHTML=h;b.dataset.h=h;}}
 /* 🏷️ nascondi i nomi delle vie (per provare se l'incrocio si riconosce lo stesso): solo le scritte delle strade */
-function pqNomi(forza){const lm=window.__mf;const m=lm&&lm.map;if(!m||!m.getStyle)return;const v=PQ.nomi?'none':'visible';
+function pqNomi(forza){document.body.classList.toggle('pqnomi',!!PQ.nomi);const lm=window.__mf;const m=lm&&lm.map;if(!m||!m.getStyle)return;const v=PQ.nomi?'none':'visible';
   try{m.getStyle().layers.forEach(l=>{if(l.type!=='symbol'||/^p2-/.test(l.id))return;const sl=l['source-layer']||'';
     /* scritte delle strade: dai dati delle vie, con un testo (non le icone delle attività) */
     if(!/^transportation/.test(sl)&&!/(nomi|road|street|via)/i.test(l.id))return;if(!m.getLayoutProperty(l.id,'text-field'))return;
