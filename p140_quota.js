@@ -70,6 +70,13 @@ const _m3SyncQT=m3Sync;m3Sync=function(Lr,c0,m){let r=_m3SyncQT.apply(this,argum
     const fissa=grp=>{if(!grp)return;grp.children.forEach(o=>{const u=o.userData;if(!u.qll)u.qll=qtLL(c0,o.position.x,o.position.z);o.position.y=qtQuota(m,u.qll[0],u.qll[1]);});};
     if(typeof S3!=='undefined')fissa(S3.g);if(typeof PQ!=='undefined')fissa(PQ.auto);}catch(e){}
   return r;};
+/* la scenografia (p138) e le auto della prova (p139) prendono le misure vere dopo che il codice di prima le ha ingrandite */
+const _m3SyncQT2=m3Sync;m3Sync=function(Lr,c0,m){const r=_m3SyncQT2.apply(this,arguments);
+  try{const sc=qtScalaScena(m);[typeof S3!=='undefined'&&S3.g,typeof PQ!=='undefined'&&PQ.auto].forEach(g=>{if(g)g.children.forEach(o=>o.scale.setScalar((o.userData.base||1)*sc));});}catch(e){}return r;};
+/* 8) segnaposti: col 3D gli zombie hanno il loro modello e il segnaposto è trasparente (serve solo al tocco): non contano più nei
+   gruppi "+N", così casse, eventi e posti non finiscono nascosti sotto uno zombie invisibile; gruppi solo se proprio sovrapposti */
+const _p2GruppiQT=p2Gruppi;p2Gruppi=function(){const tre=document.body.classList.contains('mu3d');const L=tre?[...document.querySelectorAll('.lm-zm:not(.cassa)')]:[];
+  L.forEach(e=>e.classList.add('qtno'));try{return _p2GruppiQT.apply(this,arguments);}finally{L.forEach(e=>e.classList.remove('qtno'));}};
 /* 5) Three.js sulla tela della mappa col terreno acceso: col terreno MapLibre disegna strade ed edifici su una tela nascosta
    (framebuffer) che poi stende sui rilievi. Three.js, dopo resetState, ridisegnava sulla tela principale e lasciava legata
    quella: strade ed edifici sparivano (restavano solo le scritte). Dopo ogni disegno si rimettono tela e misure di prima. */
@@ -81,6 +88,11 @@ const _g3LoadQT=g3Load;g3Load=function(){return _g3LoadQT.apply(this,arguments).
 function qtTreDentro(){if(!window.THREE||THREE.__qtTela)return;const B=THREE.WebGLRenderer;
   const R=function(o){const r=new B(o);if(o&&o.context)qtTela(r);return r;};R.prototype=B.prototype;try{THREE.WebGLRenderer=R;THREE.__qtTela=1;}catch(e){}}
 try{qtTreDentro();}catch(e){}
+/* 7) 📏 misure vere: prima zombie ×2,2–9 e scenografia ×2,2–7 (zombie di 4–16 m e auto di 10–30 m accanto a case di 10 m).
+   Ora da vicino la grandezza vera appena rinforzata (×1,4: uno zombie ≈ 2,5 m, un'auto ≈ 6 m), allontanandosi cresce poco, al massimo ×3 */
+function qtScala(m){const z=(m&&m.getZoom&&m.getZoom())||17;return Math.max(1.4,Math.min(3,1.4*Math.pow(2,(17.3-z)*.85)));}
+m3K=function(m){return qtScala(m);};
+function qtScalaScena(m){const z=(m&&m.getZoom&&m.getZoom())||17;return Math.max(1,Math.min(2.4,Math.pow(2,(17.3-z)*.85)));}
 /* misure in anteprima: ?fps=1 mostra tempo per fotogramma (mediana e 95°), scatti oltre 50 ms, cicli e timer attivi */
 (function(){if(!/[?&]fps=1/.test(location.search))return;const F=[];let last=performance.now();const el=document.createElement('div');el.className='qtfps';
   const loop=t=>{F.push(t-last);last=t;if(F.length>240)F.shift();requestAnimationFrame(loop);};requestAnimationFrame(loop);
