@@ -45,7 +45,7 @@ function pqPrepZ(g){const s=g.scene;pqCuoci(s);const b=new THREE.Box3().setFromO
   return{scene:s,anim:g.animations,k:1.8/h,y0:-b.min.y};}
 function pqClip(Z,n){return(Z.anim||[]).find(a=>a.name===n);}
 /* un modello zombie con le sue animazioni */
-function pqZombie(z,i){let h=0;String(z.id).split('').forEach(c=>{h=(h*31+c.charCodeAt(0))|0;});const Z=PQ.M.z[Math.abs(h)%5<3?0:1];const o=THREE_GLTF.SkeletonUtils.clone(Z.scene);
+function pqZombie(z,i){const Z=PQ.M.z[i%3===1?1:0];const o=THREE_GLTF.SkeletonUtils.clone(Z.scene);
   const inner=new THREE.Group();o.scale.setScalar(Z.k);o.position.y=Z.y0*Z.k;inner.add(o);const g=new THREE.Group();g.add(inner);
   const mix=new THREE.AnimationMixer(o);const cam=(i%2===0);const a=mix.clipAction(pqClip(Z,cam?'Walk':'Idle'));a.time=(i*.37)%1;a.play();
   g.userData={pq:1,inner,mix,cam,base:a,Z,ph:i*1.3};return g;}
@@ -134,9 +134,9 @@ function pqLente(){const L=typeof LENTE!=='undefined'&&LENTE;if(!L||!L.on||!L.ro
     let lay=LENTE.root.querySelector('.pqlay');if(!lay){lay=document.createElement('div');lay.className='pqlay';const zl=LENTE.root.querySelector('.zmlayer');(zl||LENTE.root).after?(zl||LENTE.root).after(lay):LENTE.root.appendChild(lay);}
     const fr=S2.M.map((g,i)=>{g.mix.update(dt);S2.sc.add(g.o);g.o.rotation.y=Math.sin(now*.6+i)*.4;S2.r.render(S2.sc,S2.cam);S2.sc.remove(g.o);
       const c=S2.fr[i]||(S2.fr[i]=Object.assign(document.createElement('canvas'),{width:120,height:160}));const x=c.getContext('2d');x.clearRect(0,0,120,160);x.drawImage(S2.cv,0,0);return c;});
-    const vivi=new Set();ZM.els.forEach((el,id)=>{if(el.classList.contains('cassa'))return;const z=ZM.L.find(x=>x.id===id);if(!z||z.tipo==='cane')return;vivi.add(id);
+    const vivi=new Set();let nz=0;ZM.els.forEach((el,id)=>{if(el.classList.contains('cassa'))return;const z=ZM.L.find(x=>x.id===id);if(!z||z.tipo==='cane')return;vivi.add(id);
       let c=lay.querySelector(`canvas[data-id="${CSS.escape(String(id))}"]`);if(!c){c=document.createElement('canvas');c.width=120;c.height=160;c.dataset.id=id;lay.appendChild(c);}
-      c.style.transform=el.style.transform;const x=c.getContext('2d');x.clearRect(0,0,120,160);let hh=0;String(id).split('').forEach(ch=>{hh=(hh*31+ch.charCodeAt(0))|0;});x.drawImage(fr[Math.abs(hh)%5<3?0:1],0,0);});
+      c.style.transform=el.style.transform;const x=c.getContext('2d');x.clearRect(0,0,120,160);x.drawImage(fr[(nz++)%3===1?1:0],0,0);});
     lay.querySelectorAll('canvas[data-id]').forEach(c=>{if(!vivi.has(c.dataset.id))c.remove();});}catch(e){PQ.err=String(e&&e.message||e);}
     requestAnimationFrame(giro);};requestAnimationFrame(giro);}
 </script>
