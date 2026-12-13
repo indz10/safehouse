@@ -2059,6 +2059,12 @@ body.mu .mapfull .iobtns,body.mu .mapfull .mlfab,body.mu .mapfull .mfochips{disp
 .pqbar span{display:flex;gap:5px}.pqbar .pqposti{max-width:calc(100vw - 48px);overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}.pqbar .pqposti button{flex:none}
 .qtfps{position:fixed;left:6px;top:calc(env(safe-area-inset-top) + 4px);z-index:99999;background:rgba(0,0,0,.75);color:#7f7;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none}.pqbar em{font-style:normal;font-size:11px;color:#ffd23f;text-align:center;max-width:280px}.pqbar button{background:#2a2420;color:#fff;border:1.5px solid #6a5a40;border-radius:10px;padding:4px 8px;font:inherit;font-size:12.5px}
 .pqbar button.on{background:#ffd23f;color:#111;border-color:#000}
+.fmvet{position:fixed;inset:0;z-index:9300;background:#1d1714}.fmvet canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fmvnomi{position:absolute;inset:0;pointer-events:none}.fmvnomi span{position:absolute;transform:translate(-50%,0);font:800 11.5px system-ui;color:#fff;text-shadow:0 0 3px #000,1px 1px 0 #000,-1px -1px 0 #000;white-space:nowrap}
+.fmvbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;align-items:center;gap:8px;background:rgba(14,10,8,.82);border:2px solid #000;border-radius:14px;padding:6px 8px;max-width:calc(100vw - 20px)}
+.fmvcap{display:flex;flex-direction:column;align-items:center;min-width:150px;color:#fff;text-align:center}.fmvcap b{font-size:16px;color:#ffe66d}.fmvcap small{font-size:11.5px;opacity:.85}
+.fmvet .fmvnomi{display:none}.fmvet.tutti .fmvnomi{display:block}
+.fmvet .fmvt{position:absolute;left:12px;top:calc(env(safe-area-inset-top,0px) + 12px);color:#ffe66d;font-size:14px;text-shadow:1px 1px 0 #000}.fmvet [data-fmvx]{position:absolute;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px)}
 .pqlay{position:absolute;inset:0;pointer-events:none;z-index:3}.pqlay canvas{position:absolute;left:0;top:0;width:100px;height:134px}
 .lente.pq .zmobj:not(.cassa) span{opacity:0}
 body.pqnomi .lm-lbl{display:none!important}

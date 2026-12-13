@@ -57,3 +57,11 @@ Cause trovate (con chi chiama, misurato):
 - Zombie erranti con percorsi su strade e terreno lontano dalle case, nidi e cani visibili da lontano, evidenziazione esatta dell'edificio toccato con prezzo e azione, varianti persistenti degli edifici per tipo e luogo.
 - Verifica di quali coordinate e identificatori arrivano agli altri giocatori quando il nome della casa è nascosto.
 - Punti 10–13 (chat multimediale e chiamate, eventi sponsorizzati, video premiati).
+
+## Stile a fumetto e categorie (13/12/2026)
+- Le correzioni della Fluidità (#147) sono dentro: `qtCoperta` e `qtRipeti` usano `zCoperta` e `zRipeti`.
+- Stile a fumetto (`p141_fumetto3d.js`): ombre a 3 bande e contorno nero su zombie, auto, casse, barili e barricate, colori spenti.
+- Misure corrette: i modelli Quaternius si misuravano senza ossa (0,57 invece di 1,19), per cui gli zombie uscivano alti 3,8–6 m. Ora sono 1,8 m (bruto 2,3 m).
+- 12 categorie riconoscibili: vagante, corridore, urlatrice, bruto, sputatore, cane, operaio, soldato, dottore, clown, re, strega.
+- Vetrina 🧟 Categorie nella barra della prova. Le foto sono fatte nel browser simulato, senza scheda grafica.
+- Limiti: gli accessori sono forme semplici (scatole, coni, sfere); il cane è ancora quello a cubetti.
