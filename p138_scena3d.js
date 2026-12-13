@@ -18,7 +18,9 @@ function s3Strade(m,c0,cx,cy){let F=[];try{F=m.querySourceFeatures('omt',{source
       const ax=(a[0]-c0.lon)*kx,ay=-(a[1]-c0.lat)*ky,bx=(b[0]-c0.lon)*kx,by=-(b[1]-c0.lat)*ky;
       if(Math.hypot((ax+bx)/2-cx,(ay+by)/2-cy)>S3_R)continue;const k=ax.toFixed(1)+','+ay.toFixed(1)+','+bx.toFixed(1)+','+by.toFixed(1);if(visti.has(k))continue;visti.add(k);
       out.push([ax,ay,bx,by,a[0],a[1],b[0],b[1],cl]);}});});return out;}
-function s3Rifai(Lr,c0,m,cx,cy){if(S3.g)Lr.sc.remove(S3.g);const g=S3.g=new THREE.Group();S3.fuochi=[];S3.zombie=[];Lr.sc.add(g);let n=0;
+/* libera la memoria grafica di un gruppo tolto (geometrie e materiali sono creati nuovi per ogni modello) */
+function s3Libera(g){if(!g)return;try{if(g.parent)g.parent.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose();const M=o.material;(Array.isArray(M)?M:M?[M]:[]).forEach(x=>{if(x.map)x.map.dispose();x.dispose();});});}catch(e){}}
+function s3Rifai(Lr,c0,m,cx,cy){s3Libera(S3.g);const g=S3.g=new THREE.Group();S3.fuochi=[];S3.zombie=[];Lr.sc.add(g);let n=0;
   const segs=s3Strade(m,c0,cx,cy).sort((p,q)=>Math.hypot((p[0]+p[2])/2-cx,(p[1]+p[3])/2-cy)-Math.hypot((q[0]+q[2])/2-cx,(q[1]+q[3])/2-cy));
   for(const s of segs){if(n>=S3_MAX)break;const[ax,ay,bx,by,la,oa,lb,ob,cl]=s;const L=Math.hypot(bx-ax,by-ay);if(L<10)continue;
     const h=apoHash(la*1e4,oa*1e4,lb*1e4,ob*1e4);if(h%3)continue;
@@ -29,7 +31,7 @@ function s3Rifai(Lr,c0,m,cx,cy){if(S3.g)Lr.sc.remove(S3.g);const g=S3.g=new THRE
     o.position.set(px,0,py);o.rotation.y=ang+(tipo===0?(h%5-2)*.15:0);o.userData.base=o.scale.x;g.add(o);n++;}
   S3.n=n;return n;}
 function s3Aggiorna(Lr,c0,m){if(typeof apoAuto!=='function'||typeof apoHash!=='function')return 0;
-  const on=m.getZoom()>=15&&!(typeof p2SenzaScena==='function'&&p2SenzaScena());if(!on){if(S3.g){Lr.sc.remove(S3.g);S3.g=null;S3.c=null;}return 0;}
+  const on=m.getZoom()>=15&&!(typeof p2SenzaScena==='function'&&p2SenzaScena());if(!on){if(S3.g){s3Libera(S3.g);S3.g=null;S3.c=null;}return 0;}
   const c=m.getCenter();const kx=111320*Math.cos(c0.lat*Math.PI/180),ky=110540;const x=(c.lng-c0.lon)*kx,y=-(c.lat-c0.lat)*ky;
   /* strade non ancora caricate (salto in un posto nuovo): si riprova ogni 2,5 s finché i pezzi sono pochi */
   if(!S3.g||!S3.c||S3.c0!==c0||Math.hypot(x-S3.c.x,y-S3.c.y)>120||(S3.n<8&&Date.now()-(S3.t||0)>2500)){S3.c={x,y};S3.c0=c0;S3.t=Date.now();try{s3Rifai(Lr,c0,m,x,y);}catch(e){S3.err=String(e&&e.message||e);}}
@@ -46,4 +48,9 @@ const _m3SyncS3=m3Sync;m3Sync=function(Lr,c0,m){
   /* con i modelli 3D accesi le auto disegnate si nascondono */
   try{const v=k>0?'none':(typeof p2SenzaScena==='function'&&p2SenzaScena()?'none':'visible');if(m.getLayer('p2-auto')&&m.getLayoutProperty('p2-auto','visibility')!==v)m.setLayoutProperty('p2-auto','visibility',v);}catch(e){}
   return n+k;};
+/* 3D spento: lo strato zw3 sparisce e m3Sync non gira più → modelli liberati e auto disegnate rimesse */
+function s3Auto2d(m,v){try{if(m.getLayer('p2-auto')&&m.getLayoutProperty('p2-auto','visibility')!==v)m.setLayoutProperty('p2-auto','visibility',v);}catch(e){}}
+const _m3ModelliS3=m3Modelli;m3Modelli=async function(){const r=await _m3ModelliS3.apply(this,arguments);
+  try{const lm=window.__mf,m=lm&&lm.map;if(m&&m.getLayer&&!m.getLayer('zw3')){if(S3.g){s3Libera(S3.g);S3.g=null;S3.c=null;S3.n=0;}
+    s3Auto2d(m,typeof p2SenzaScena==='function'&&p2SenzaScena()?'none':'visible');}}catch(e){}return r;};
 </script>

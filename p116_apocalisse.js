@@ -24,7 +24,7 @@ function apoFumo(){const g=new THREE.Group();g.userData.fumo=1;for(let i=0;i<4;i
 function apoBarricata(h){const g=new THREE.Group();for(let i=0;i<3;i++){const a=g3Box(3,.22,.14,0x7a4a22,0,.5+i*.4,0);a.rotation.z=(i%2?1:-1)*.12;g.add(a);}g.add(g3Box(.14,1.5,.14,0x5a3a1a,-1.2,.75,0),g3Box(.14,1.5,.14,0x5a3a1a,1.2,.75,0));
   for(let i=0;i<2;i++){const t=new THREE.Mesh(new THREE.TorusGeometry(.38,.16,6,12),new THREE.MeshLambertMaterial({color:0x151515}));t.rotation.x=Math.PI/2;t.position.set(-.6+i*1.2,.16+(h%2)*.3*i,.6);g.add(t);}return g;}
 function apoZombie(h){const t=['vagante','vagante','operaio','dottore','soldato'][h%5];const z=g3Zombie({tipo:t,k:'zombie'});z.userData.vaga=1;z.userData.ph=h%100;return z;}
-function apoRifai(sc,x,y){if(APO.g)sc.remove(APO.g);const g=APO.g=new THREE.Group();APO.fuochi=[];APO.zombie=[];sc.add(g);const d=GM.d;if(!d||!d.adj)return;let n=0;
+function apoRifai(sc,x,y){if(APO.g){sc.remove(APO.g);try{APO.g.traverse(o=>{if(o.geometry)o.geometry.dispose();const M=o.material;(Array.isArray(M)?M:M?[M]:[]).forEach(x=>x.dispose());});}catch(e){}}const g=APO.g=new THREE.Group();APO.fuochi=[];APO.zombie=[];sc.add(g);const d=GM.d;if(!d||!d.adj)return;let n=0;
   for(let i=0;i<d.N.length&&n<45;i++){const a=d.N[i];if(Math.abs(a[0]-x)>220||Math.abs(a[1]-y)>220)continue;
     for(const[v]of d.adj[i]){if(v<i||n>=45)continue;const b=d.N[v];const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<8)continue;const h=apoHash(a[0],a[1],b[0],b[1]);if(h%3)continue;
       const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,lato=h&8?1:-1,off=4.6;const k=.3+((h>>5)%40)/100;
