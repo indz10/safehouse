@@ -7,8 +7,33 @@
    Via i tasti sparsi di prima (.iobtns, .mlfab, .mfochips nascosti con body.mu). Stile più dettagliato a fumetto (zStyle
    avvolta, MU_PAL): edifici color carta col contorno nero, asfalto scuro con la riga gialla (mu-mid), nomi delle vie come
    cartelli (mu-nomi), numeri civici da vicino (mu-civici), acqua verde tossica. */
+// Anteprima esplicita, senza modificare le preferenze salvate dal gioco.
+const muTavola = new URLSearchParams(location.search).get('tavola') === '1';
 const MU_PAL={day:{bg:'#d6cfbf',res:'#cbc2ad',park:'#b7c08a',wood:'#9aab73',farm:'#d9c98e',water:'#86c9a2',bld:'#f3ead3',bldl:'#140f1f',road:'#57545e',main:'#47444f',cas:'#140f1f',rail:'#6b6478'},
   night:{bg:'#15111f',res:'#1d1730',park:'#1f3522',wood:'#18301d',farm:'#2e2a1c',water:'#1f5a45',bld:'#2e2742',bldl:'#05040a',road:'#3a3747',main:'#45414f',cas:'#05040a',rail:'#7a72a0'}};
+if (muTavola) {
+  const stileZsh = document.createElement('style');
+  stileZsh.textContent = `
+  .mapfull .lm.lm-zm.cassa{background:#ffda3e;border-color:#281631}
+  .mapfull .lm.lm-zm.cassa>b{filter:drop-shadow(0 0 3px #fff3a2)}
+  .mapfull .lm.lm-zm:not(.cassa)>b{filter:drop-shadow(0 0 3px #bb82ff)}
+  .mapfull .lm-surv,.mapfull .lm-ally{outline:2px solid #aff45a;outline-offset:1px}
+  @media (prefers-reduced-motion:no-preference){
+    body:not(.mu3d) .mapfull .lm.lm-zm:not(.cassa)>b:only-child{animation:zshRespiro 3.2s ease-in-out infinite;transform-origin:50% 90%}
+    .mapfull .lm.lm-zm.cassa>b:only-child{animation:zshScorta 3.6s ease-in-out infinite}
+    @keyframes zshRespiro{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg) translateY(-1px)}}
+    @keyframes zshScorta{0%,100%{filter:drop-shadow(0 0 1px #ffda3e)}50%{filter:drop-shadow(0 0 5px #fff7b0)}}
+  }`;
+  document.head.appendChild(stileZsh);
+  Object.assign(MU_PAL.day, {
+    bg:'#c5b58c', res:'#b29b77', park:'#839954', wood:'#4e733f', farm:'#c8af60',
+    water:'#36796b', bld:'#d89c61', bldl:'#20152f', road:'#51475e', main:'#46364f', cas:'#180f29'
+  });
+  Object.assign(MU_PAL.night, {
+    bg:'#20192f', res:'#31283e', park:'#364d35', wood:'#18372f', farm:'#605632',
+    water:'#1e5753', bld:'#594269', bldl:'#100c1b', road:'#342e43', main:'#443853', cas:'#120c20'
+  });
+}
 const _zStyle87=zStyle;zStyle=function(n){const s=_zStyle87.apply(this,arguments);try{const P=n?MU_PAL.night:MU_PAL.day;const L=s.layers;const by=id=>L.find(l=>l.id===id);
     const col={bg:['background-color','bg'],res:['fill-color','res'],farm:['fill-color','farm'],wood:['fill-color','wood'],park:['fill-color','park'],water:['fill-color','water'],waterway:['line-color','water'],
       bld:['fill-color','bld'],'bld-line':['line-color','bldl'],bld3d:['fill-extrusion-color','bld'],'road-cas':['line-color','cas'],path:['line-color','rail'],rail:['line-color','rail']};
@@ -22,7 +47,7 @@ const _zStyle87=zStyle;zStyle=function(n){const s=_zStyle87.apply(this,arguments
     const iP=L.findIndex(l=>/^poi-/.test(l.id));const at=iP>=0?iP:L.length;
     if(!by('mu-nomi'))L.splice(at,0,{id:'mu-nomi',type:'symbol',source:'omt','source-layer':'transportation_name',minzoom:14.5,
       layout:{'symbol-placement':'line','text-field':['coalesce',['get','name:it'],['get','name']],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],15,11,18,15],'text-letter-spacing':.03},
-      paint:{'text-color':'#ffffff','text-halo-color':n?'#0f3d27':'#1f6b45','text-halo-width':3}},
+      paint:{'text-color':'#ffffff','text-halo-color':muTavola?'#20152f':(n?'#0f3d27':'#1f6b45'),'text-halo-width':3}},
       {id:'mu-civici',type:'symbol',source:'omt','source-layer':'housenumber',minzoom:17.3,layout:{'text-field':['get','housenumber'],'text-font':['Noto Sans Bold'],'text-size':11},
       paint:{'text-color':n?'#f3ead3':'#140f1f','text-halo-color':n?'#05040a':'#f3ead3','text-halo-width':1.6}});}catch(e){}return s;};
 /* 🎮 il tasto Gioco in basso non c'è più: una mappa sola */

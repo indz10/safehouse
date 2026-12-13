@@ -38,7 +38,7 @@ function fmToon(mt,o){o=o||{};if(!mt||(mt.userData&&mt.userData.fm))return mt;
   if(n.map&&o.desat!==0)fmDesat(n,o.desat==null?.4:o.desat);
   n.name=mt.name;n.userData.fm=1;FM.mc.set(key,n);return n;}
 /* contorno nero: guscio rovesciato spinto lungo le normali (spessore come uniforme: un programma solo per tutti) */
-function fmLinea(t){const m=new THREE.MeshBasicMaterial({color:0x0c0a09,side:THREE.BackSide});
+function fmLinea(t){const m=new THREE.MeshBasicMaterial({color:muTavola?0x160f22:0x0c0a09,side:THREE.BackSide});
   m.onBeforeCompile=sh=>{sh.uniforms.fmT={value:t};sh.vertexShader='uniform float fmT;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed+=normalize(normal)*fmT;');};
   m.customProgramCacheKey=()=>'fmlinea';m.userData.fm=1;m.userData.linea=1;return m;}
 function fmLineaMat(t){const k=Math.pow(2,Math.round(Math.log2(Math.max(1e-5,t))*3)/3);FM.lm=FM.lm||{};const K=k.toPrecision(3);return FM.lm[K]||(FM.lm[K]=fmLinea(k));}

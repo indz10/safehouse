@@ -18,13 +18,38 @@ function s3Strade(m,c0,cx,cy){let F=[];try{F=m.querySourceFeatures('omt',{source
       const ax=(a[0]-c0.lon)*kx,ay=-(a[1]-c0.lat)*ky,bx=(b[0]-c0.lon)*kx,by=-(b[1]-c0.lat)*ky;
       if(Math.hypot((ax+bx)/2-cx,(ay+by)/2-cy)>S3_R)continue;const k=ax.toFixed(1)+','+ay.toFixed(1)+','+bx.toFixed(1)+','+by.toFixed(1);if(visti.has(k))continue;visti.add(k);
       out.push([ax,ay,bx,by,a[0],a[1],b[0],b[1],cl]);}});});return out;}
+// Riutilizza il gruppo e il numero di mesh di apoMacerie.
+function s3Cumulo(h) {
+  const gruppo = apoMacerie(h);
+  if (!muTavola) return gruppo;
+  const colori = [0x86472f,0xb16a43,0x776476,0x4b3b58,0xd39856];
+  gruppo.children.forEach((pezzo,i)=>{
+    const trave = i === gruppo.children.length - 1;
+    if (trave) {
+      pezzo.scale.set(1.7,1.6,1);
+      pezzo.rotation.y = (h & 1) ? .55 : -.55;
+    } else {
+      pezzo.scale.y *= (i % 3 === 0) ? 1.65 : .85;
+    }
+    // Materiali condivisi da g3Box: una copia per tinta, mai mutare la sorgente.
+    const tinta = trave ? 0xffda3e : colori[((h >>> 0) + i) % colori.length];
+    if (!s3Colori.has(tinta)) {
+      const mat = pezzo.material.clone();
+      mat.color.setHex(tinta);
+      s3Colori.set(tinta,mat);
+    }
+    pezzo.material = s3Colori.get(tinta);
+  });
+  return gruppo;
+}
+const s3Colori = new Map();
 function s3Rifai(Lr,c0,m,cx,cy){if(S3.g)Lr.sc.remove(S3.g);const g=S3.g=new THREE.Group();S3.fuochi=[];S3.zombie=[];Lr.sc.add(g);let n=0;
   const segs=s3Strade(m,c0,cx,cy).sort((p,q)=>Math.hypot((p[0]+p[2])/2-cx,(p[1]+p[3])/2-cy)-Math.hypot((q[0]+q[2])/2-cx,(q[1]+q[3])/2-cy));
   for(const s of segs){if(n>=S3_MAX)break;const[ax,ay,bx,by,la,oa,lb,ob,cl]=s;const L=Math.hypot(bx-ax,by-ay);if(L<10)continue;
     const h=apoHash(la*1e4,oa*1e4,lb*1e4,ob*1e4);if(h%3)continue;
     const ux=(bx-ax)/L,uy=(by-ay)/L,lato=h&8?1:-1,off=cl==='primary'?7:cl==='secondary'?6:4.6;const k=.3+((h>>5)%40)/100;
     const px=ax+(bx-ax)*k-uy*off*lato,py=ay+(by-ay)*k+ux*off*lato,ang=-Math.atan2(uy,ux);const tipo=(h>>8)%6;let o;
-    try{if(tipo===0||tipo===5)o=apoAuto(h);else if(tipo===1)o=apoMacerie(h);else if(tipo===2){o=apoBarile();const f=apoFumo();o.add(f);S3.fuochi.push(o);}
+    try{if(tipo===0||tipo===5)o=apoAuto(h);else if(tipo===1)o=s3Cumulo(h);else if(tipo===2){o=apoBarile();const f=apoFumo();o.add(f);S3.fuochi.push(o);}
       else if(tipo===3)o=apoBarricata(h);else{o=apoZombie(h);S3.zombie.push(o);}}catch(e){S3.err=String(e&&e.message||e);continue;}
     o.position.set(px,0,py);o.rotation.y=ang+(tipo===0?(h%5-2)*.15:0);o.userData.base=o.scale.x;o.userData.t=tipo;o.userData.h=h;g.add(o);n++;}
   S3.n=n;return n;}
