@@ -20,7 +20,8 @@ function qtPrepara(m){if(QT.map!==m){QT.map=m;QT.c.clear();QT.gen++;
 function qtLL(c0,x,z){const kx=111320*Math.cos(c0.lat*Math.PI/180),ky=110540;return[c0.lon+x/kx,c0.lat-z/ky];}
 /* ---------- ⚡ fluidità (misurata: vedi docs/piano/PROVA_146.md) ---------- */
 /* mappa coperta da arena, Lente o Gioco a schermo intero: niente animazioni sotto */
-function qtCoperta(){return document.hidden||(typeof ARN!=='undefined'&&!!ARN.g)||(typeof LENTE!=='undefined'&&LENTE.on)||(typeof GM!=='undefined'&&GM.on);}
+/* dalla Fluidità (#147) la regola è una sola: zCoperta di p1z_orologio (anche schede aperte, Assedio, boss, fumetto) */
+function qtCoperta(){return zCoperta();}
 /* 1) modifiche di stile con lo stesso valore: saltate (prima ognuna faceva ricalcolare lo stile e ridisegnare) */
 function qtNoDoppi(m){if(!m||m._qtnd)return;m._qtnd=1;const eq=(a,b)=>{try{return JSON.stringify(a)===JSON.stringify(b);}catch(e){return false;}};
   const sl=m.setLayoutProperty.bind(m),sp=m.setPaintProperty.bind(m),li=m.setLight&&m.setLight.bind(m);
@@ -43,7 +44,8 @@ zEvery(()=>{try{const lm=window.__mf;if(lm&&lm.map){qtNoDoppi(lm.map);qtCima(lm.
 const _w3ApplyQT=w3Apply;w3Apply=function(m,on){try{if(on&&m&&m._qtw3&&m.getLayer&&m.getLayer('w3-tetto')&&m.getLayoutProperty('w3-tetto','visibility')!=='none')return;}catch(e){}
   const r=_w3ApplyQT.apply(this,arguments);try{m._qtw3=!!on&&!!(m.getLayer&&m.getLayer('w3-tetto'));}catch(e){}return r;};
 /* 3) animazioni dello strato zw3: al massimo 30 ridisegni al secondo (prima uno a ogni fotogramma, per sempre), fermi sotto arena/Lente/Gioco */
-function qtRipeti(m){if(m._qtrt||qtCoperta())return;m._qtrt=setTimeout(()=>{m._qtrt=0;try{if(!qtCoperta())m.triggerRepaint();}catch(e){}},33);}
+/* ora passa da zRipeti (p1z_orologio): stessa cadenza, e quando la mappa torna scoperta riparte da sola */
+function qtRipeti(m){zRipeti(m,33);}
 /* 4) zombie del fronte (p96): 20 aggiornamenti al secondo invece di ogni fotogramma, solo quelli inquadrati, fermi sotto arena/Lente */
 mfoLoop=function(){cancelAnimationFrame(MFO.raf);clearTimeout(MFO.qt);MFO.last=performance.now();MFO.raf=0;let wf=1,wfT=0;
   const step=()=>{MFO.qt=setTimeout(step,50);const t=performance.now();
