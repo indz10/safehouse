@@ -118,7 +118,8 @@ function arnApri(d){try{if(typeof LENTE!=='undefined'&&LENTE.on)lenteClose();}ca
       <div class="arnpad dx"><button data-arnk="blk" aria-label="Para">🛡️<small>Para</small></button><button data-arnk="dod" aria-label="Schiva">💨<small>Schiva</small></button>
         <button class="big" data-arnk="atk" aria-label="Pugno">👊<small>Pugno</small></button><button class="big k" data-arnk="kick" aria-label="Calcio">🦵<small>Calcio</small></button><button data-arnk="sp" aria-label="Mossa speciale">🔥<small>Super</small><span class="cd" data-arncd></span></button></div></div>
     <div class="arnrot" data-arnrot><b>📱↻</b><p>Gira il telefono in orizzontale per combattere meglio</p><button class="btn small ghost" data-arnrotok>Gioca così</button></div></div>`);
-  const A=document.getElementById('arena');g.A=A;g.cv=A.querySelector('canvas');g.ctx=g.cv.getContext('2d');
+  const A=document.getElementById('arena');g.A=A;g.cv=A.querySelector('canvas');g.ctx=g.cv.getContext('2d');document.body.classList.add('arnon');g.dom={};
+  if(arnFpsOn()){A.insertAdjacentHTML('beforeend','<div class="arnfps" data-arnfps>… fps</div>');g.fps={n:0,t:performance.now(),max:0};}
   g.off=document.createElement('canvas');g.off.width=ALW;g.off.height=ALH;g.o=g.off.getContext('2d');g.bg=arnSfondo();
   try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(e){}
   // niente zoom dell'iPhone col doppio tocco o con due dita dentro l'arena (spostava la scena)
@@ -140,7 +141,7 @@ function arnApri(d){try{if(typeof LENTE!=='undefined'&&LENTE.on)lenteClose();}ca
   g.raf=requestAnimationFrame(arnLoop);}
 function arnAnn(t,ms,dopo,cl){const g=ARN.g;if(!g)return;const el=g.A.querySelector('[data-arnann]');el.className='arnann on '+(cl||'');el.textContent=t;try{sfx&&sfx('boom');}catch(e){}
   clearTimeout(g.annT);g.annT=setTimeout(()=>{el.className='arnann';dopo&&dopo();},ms);}
-function arnSize(){const g=ARN.g;if(!g)return;const c=g.cv,r=c.parentNode.getBoundingClientRect(),dp=Math.min(r.width>r.height?1.5:2,devicePixelRatio||1);g.mN=0;c.width=Math.max(1,r.width*dp);c.height=Math.max(1,r.height*dp);c.style.width='100%';c.style.height='100%';g.sz=r.width+'x'+r.height;}
+function arnSize(){const g=ARN.g;if(!g)return;const c=g.cv,r=c.parentNode.getBoundingClientRect(),dp=1;g.mN=0;c.width=Math.max(1,r.width*dp);c.height=Math.max(1,r.height*dp);c.style.width='100%';c.style.height='100%';g.sz=r.width+'x'+r.height;}
 // danno di un colpo come sul server (w_arena_danno): forza × 1,5 − difesa × 0,6, almeno 1
 function arnDanno(f,d){return Math.max(1,Math.round(f*1.5-d*.6));}
 const arnPX=x=>24+x*3.36;
@@ -223,17 +224,22 @@ function arnAI(dt){const g=ARN.g,z=g.z,p=g.p;if(!arnLibero(z)||z.blk>0)return;co
 function arnLoop(now){const g=ARN.g;if(!g)return;let dt=Math.min(.05,(now-g.last)/1000);g.last=now;dt*=g.slow;if(g.qte){dt*=.1;arnQteTick();}if(g.stop>0){g.stop-=dt;dt*=.15;}const p=g.p,z=g.z;
   if(g.via){const fermo=!arnLibero(p)||g.k.blk||(g.k.dn&&p.y<=0);if(!fermo){if(g.k.l){p.x-=g.vel*dt;p.walk+=dt;}if(g.k.r){p.x+=g.vel*dt;p.walk+=dt;}}
     ['spCd','dodCd'].forEach(k=>{if(g[k]>0)g[k]=Math.max(0,g[k]-dt);});arnAI(dt);
-    g.tempo=Math.max(0,ARN_ROUND-(now-g.t0)/1000);const tl=g.A.querySelector('[data-arntime]');if(tl)tl.textContent=Math.ceil(g.tempo);
+    g.tempo=Math.max(0,ARN_ROUND-(now-g.t0)/1000);arnSet('[data-arntime]','t',Math.ceil(g.tempo));
     if(g.tempo<=0)arnFineRound(p.hp/p.hp0>z.hp/z.hp0?'p':'z');
-    const c=g.A.querySelector('[data-arncd]');if(c)c.textContent=g.super<100?Math.floor(g.super)+'%':'';const sb=g.A.querySelector('[data-arnsup]');if(sb)sb.style.width=g.super+'%';const kb=g.A.querySelector('[data-arnk="sp"]');if(kb)kb.classList.toggle('pieno',g.super>=100);}
+    arnSet('[data-arncd]','t',g.super<100?Math.floor(g.super)+'%':'');arnSet('[data-arnsup]','w',Math.floor(g.super)+'%');arnSet('[data-arnk="sp"]','c',g.super>=100);}
   if(!g.fine){g.proj.forEach(q=>{q.x+=q.dir*60*dt;const O=q.io?z:p;if(!q.fatto&&Math.abs(q.x-O.x)<4&&O.inv<=0&&O.down<=0){q.fatto=1;if(q.mv.h==='alto'&&O.crouch)g.fx.push({x:arnPX(O.x),y:AGY-60,vx:0,vy:-30,t:.6,k:'num',s:'SCHIVATO!',cl:'ok'});else arnColpisci(q.io?p:z,O,q.mv,q.io);}});
     g.proj=g.proj.filter(q=>!q.fatto&&q.x>0&&q.x<ARN_W);arnStep(p,z,dt,true);arnStep(z,p,dt,false);
     if(Math.abs(z.x-p.x)<8){const m=(8-Math.abs(z.x-p.x))/2,s=p.x<z.x?-1:1;p.x+=s*m;z.x-=s*m;}
     if(!p.act&&!p.ko)p.dir=p.x<z.x?1:-1;if(!z.act&&!z.ko)z.dir=z.x<p.x?1:-1;}
   ['shake','flash'].forEach(k=>{if(g[k]>0)g[k]=Math.max(0,g[k]-dt);});if(g.txt){g.txt.l-=dt;if(g.txt.l<=0)g.txt=null;}if(g.hits)g.hits.l-=dt;arnCombo();
   g.fx.forEach(f=>{f.t-=dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=(f.k==='num'||f.k==='ring'||f.k==='lines'||f.k==='burst'||f.k==='flame'?0:260)*dt;});g.fx=g.fx.filter(f=>f.t>0);
-  ['p','z'].forEach(k=>{const F=g[k];F.hpv+=(F.hp-F.hpv)*Math.min(1,dt*3);const s=g.A.querySelector(`[data-arnhv="${k==='p'?'me':'z'}"]`);if(s)s.style.width=Math.max(0,F.hpv/F.hp0*100)+'%';});
-  arnDraw(now/1000);g.raf=requestAnimationFrame(arnLoop);}
+  ['p','z'].forEach(k=>{const F=g[k];F.hpv+=(F.hp-F.hpv)*Math.min(1,dt*3);arnSet(`[data-arnhv="${k==='p'?'me':'z'}"]`,'w',Math.round(Math.max(0,F.hpv/F.hp0*200))/2+'%');});
+  arnDraw(now/1000);arnFps(now);g.raf=requestAnimationFrame(arnLoop);}
+/* FLUIDITÀ: scrive nella pagina solo se il valore è cambiato (t testo, w larghezza, c classe 'pieno') */
+function arnSet(sel,k,v){const g=ARN.g,D=g.dom,key=sel+k;if(D[key]===v)return;D[key]=v;const el=g.A.querySelector(sel);if(!el)return;if(k==='t')el.textContent=v;else if(k==='w')el.style.width=v;else el.classList.toggle('pieno',!!v);}
+/* contatore dei fotogrammi: ?fps=1 nell'indirizzo (resta acceso, zsh_fps) e ?fps=0 per spegnerlo */
+function arnFpsOn(){try{const q=new URLSearchParams(location.search).get('fps');if(q==='1')localStorage.setItem('zsh_fps','1');if(q==='0')localStorage.removeItem('zsh_fps');return localStorage.getItem('zsh_fps')==='1';}catch(e){return false;}}
+function arnFps(now){const g=ARN.g,f=g&&g.fps;if(!f)return;f.n++;f.max=Math.max(f.max,now-(f.l||now));f.l=now;if(now-f.t<1000)return;const el=g.A.querySelector('[data-arnfps]');if(el)el.textContent=Math.round(f.n*1000/(now-f.t))+' fps · max '+Math.round(f.max)+' ms';f.n=0;f.t=now;f.max=0;}
 /* ---- disegno ---- */
 function arnSfondo(){const c=document.createElement('canvas');c.width=ALW;c.height=ALH;const x=c.getContext('2d');
   const sky=x.createLinearGradient(0,0,0,AGY);sky.addColorStop(0,'#12062a');sky.addColorStop(.55,'#4a1250');sky.addColorStop(1,'#ff5f6d');x.fillStyle=sky;x.fillRect(0,0,ALW,AGY);
@@ -345,7 +351,7 @@ function arnDraw(T){const g=ARN.g,c=g.cv,M=g.ctx,x=g.o;if(!c.width)return;
   (g.splat||[]).forEach(s=>{s.t-=1/60;x.globalAlpha=Math.max(0,Math.min(.8,s.t/3));x.fillStyle=s.c;x.beginPath();x.ellipse(s.x,AGY+1,s.r,s.r*.35,0,0,7);x.fill();});x.globalAlpha=1;if(g.splat)g.splat=g.splat.filter(s=>s.t>0);
   const p=g.p,z=g.z;
   // scie: nei colpi forti e nelle schivate il lottatore lascia delle ombre colorate
-  [p,z].forEach(F=>{F.hist=(F.hist||[]).concat([[F.x,F.y]]).slice(-6);const forte=F.dash>0||(F.act&&['calcio','rotante','aereo','tripla','speciale','carica','balzo','schianto'].includes(F.act.k));
+  [p,z].forEach(F=>{F.hist=F.hist||[];F.hist.push([F.x,F.y]);if(F.hist.length>6)F.hist.shift();const forte=F.dash>0||(F.act&&['calcio','rotante','aereo','tripla','speciale','carica','balzo','schianto'].includes(F.act.k));
     if(forte&&!g.rid)F.hist.slice(0,-1).forEach((h,i)=>{x.globalAlpha=.12+i*.05;arnFighter(x,{...F,x:h[0],y:h[1],hist:null},F===z,T);});x.globalAlpha=1;});
   if(g.super>=100&&!g.rid&&Math.random()<.7)g.fx.push({x:arnPX(p.x)+(Math.random()-.5)*22,y:AGY-6-Math.random()*50-p.y,vx:0,vy:-30-Math.random()*30,t:.5,k:'flame'});
   (p.act?[z,p]:[p,z]).forEach(F=>arnFighter(x,F,F===z,T));
@@ -385,7 +391,7 @@ async function arnFine(esito){const g=ARN.g;if(!g||g.fine)return;g.fine=true;can
   g.A.appendChild(res);res.querySelector('[data-arnchiudi]').onclick=arnChiudi;{const pl=res.querySelector('[data-arnpista]');if(pl)pl.onclick=e=>{e.preventDefault();arnChiudi();pistaSheet();};}try{if(v&&r.gemme&&typeof gemLoad==='function')gemLoad();}catch(e){}try{sfx&&sfx(v?'coin':'poof');}catch(e){}
   try{zmLoad(true);}catch(e){}arnMiei(true);try{if(v&&typeof svLoad==='function')svLoad();}catch(e){}}
 function arnChiudi(){const g=ARN.g;if(g){removeEventListener('keydown',g.kd);removeEventListener('keyup',g.ku);removeEventListener('resize',g.rot);cancelAnimationFrame(g.raf);}
-  try{screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock();}catch(e){}const A=document.getElementById('arena');if(A)A.remove();ARN.g=null;}
+  try{screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock();}catch(e){}const A=document.getElementById('arena');if(A)A.remove();ARN.g=null;document.body.classList.remove('arnon');}
 /* ---------- scontri in corso: avviso in alto (in viaggio / arrivato) ---------- */
 async function arnMiei(forza){if(!S.user||typeof SB==='undefined'||!SB)return;if(!forza&&Date.now()-ARN.t<60000)return;ARN.t=Date.now();
   try{const{data,error}=await SB.rpc('world_scontri_miei');if(!error&&data&&data.ok)ARN.miei=(data.scontri||[]).map(s=>({...s,fineMs:Date.now()+s.secondi*1000}));}catch(e){}arnBan();}
@@ -398,6 +404,8 @@ function arnBan(){let el=document.getElementById('arnban');const s=(ARN.miei||[]
     const sb=el.querySelector('[data-arnbsub]');if(sb)sb.onclick=()=>arnSubito(s.id,new Date(s.fineMs).toISOString());el.querySelector('[data-arnbx]').onclick=()=>{ARN.nascosti.add(s.id+s.stato);el.remove();};}
   if(pronto&&s.stato!=='pronto')arnMiei(true);}
 zEvery(()=>{try{if(document.hidden||!S.user)return;arnMiei(false);arnBan();}catch(e){}},5000,'arena');
+/* sicurezza: se l'arena sparisce senza arnChiudi, il resto dell'app torna visibile */
+zEvery(()=>{if(document.body.classList.contains('arnon')&&!document.getElementById('arena'))document.body.classList.remove('arnon');},1000,'arena-corpo');
 setTimeout(()=>arnMiei(true),4000);
 // la notifica "Il superstite è arrivato" porta qui: ?scontro=<id>
 const _zGoArn=zGoUrl;zGoUrl=function(u){_zGoArn(u);try{const id=new URL(u,location.href).searchParams.get('scontro');if(id)setTimeout(()=>arnVai(+id),1500);}catch(e){}};

@@ -50,11 +50,15 @@ zEvery(()=>{if(document.hidden||!S.user)return;const e=zrEn();
   zrPaint();},1000,'energia-barra');
 
 /* ---------- 🔴 7) numeri rossi: tutto insieme dopo un'azione ---------- */
-const P1_LETTURE=/(_info|_list|_lista|_miei|_mie|_vicini|_vicino|_qui$|_get|_stato|_dove|_cfg|threads|world_missioni|world_mine|world_threats|world_eventi_|feed_list|_nomi$|world_find|_view$|_info2|_cerca|_profilo|world_quote|world_shape|world_posizione_set|_rank|_classifica|world_raid_status)/;
+const P1_LETTURE=/(_info|_list|_lista|_miei|_mie|_vicini|_vicino|_qui$|_get|_stato|_dove|_cfg|threads|world_missioni|world_mine|world_threats|world_eventi_|feed_list|_nomi$|world_find|_view$|_info2|_cerca|_profilo|world_quote|world_shape|world_posizione_set|_rank|_classifica|world_raid_status|_pending|world_resources|_extra$|world_sup_extra|world_zombipedia|_tick$)/;
+/* FLUIDITÀ: le letture fatte dal ricaricamento stesso non lo fanno ripartire (prima world_ally_pending e world_resources,
+   scambiate per azioni, lo facevano ripartire all'infinito: 12 chiamate al secondo e tasti che restavano "in attesa") */
+let P1IN=0;
 let P1RT=0;
 function p1Sup(){SUP.t=0;return supLoad(true);}
 function p1Aggiorna(){clearTimeout(P1RT);P1RT=setTimeout(async()=>{if(!S.user)return;const nc=(MIS.L||[]).filter(m=>m.tipo==='cantiere').length;
-  try{MIS.t=0;REQ.t=0;RES.t=0;await Promise.all([misLoad(true),p1Sup(),reqLoad(true),resLoad(true)].map(p=>Promise.resolve(p).catch(()=>{})));}catch(e){}
+  P1IN=Date.now();try{MIS.t=0;REQ.t=0;RES.t=0;await Promise.all([misLoad(true),p1Sup(),reqLoad(true),resLoad(true)].map(p=>Promise.resolve(p).catch(()=>{})));}catch(e){}
+  setTimeout(()=>{P1IN=0;},300);
   /* un cantiere finito (restauro o potenziamento): la % della casa cambia → minaccia ricaricata */
   try{if((MIS.L||[]).filter(m=>m.tipo==='cantiere').length<nc&&typeof thrLoad==='function'){THR.t=0;thrLoad(true);}}catch(e){}
   try{sbPaint();}catch(e){}try{muPaint();}catch(e){}zrPaint();},500);}
@@ -67,7 +71,7 @@ zEvery(()=>{if(document.hidden||!S.user)return;try{if((MIS.L||[]).some(m=>m.tipo
 /* ---------- SB.rpc avvolta: dopo le azioni, contatori ed energia; vista dopo una vendita ---------- */
 zEvery(()=>{try{if(typeof SB==='undefined'||!SB||SB.__p1||!SB.rpc)return;const o=SB.rpc.bind(SB);
   SB.rpc=function(){const n=rpcNome(arguments);const p=o.apply(SB,arguments);
-    if(/^world_/.test(n)&&!P1_LETTURE.test(n))Promise.resolve(p).then(r=>{if(r&&!r.error&&r.data&&(r.data.ok===true||r.data.ok===undefined))p1Aggiorna();}).catch(()=>{});
+    if(/^world_/.test(n)&&!P1_LETTURE.test(n)&&!(P1IN&&Date.now()-P1IN<15000))Promise.resolve(p).then(r=>{if(r&&!r.error&&r.data&&(r.data.ok===true||r.data.ok===undefined))p1Aggiorna();}).catch(()=>{});
     return p;};SB.__p1=1;}catch(e){}},500,'prima-passata');
 
 /* ---------- 🏷️ 4) nomi delle case ---------- */

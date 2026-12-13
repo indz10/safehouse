@@ -39,7 +39,7 @@ function mfoSpawn(){(MFO.zs||[]).forEach(z=>{try{z.mk.remove();}catch(e){}});MFO
     MFO.zs.push({k,el,mk,P,x:-(i/MFO.paths.length|0)*70-Math.random()*60,v:((ZT[k]||{}).sp||16)*1.5});}catch(e){}});}
 function mfoLoop(){cancelAnimationFrame(MFO.raf);MFO.last=performance.now();const step=t=>{MFO.raf=requestAnimationFrame(step);
   if(!MFO.map||!document.body.contains(MFO.map.getContainer())){mfoClear();MFO.map=null;MFO.key='';return;}
-  if(S.tab!=='mappa'||document.hidden)return;const dt=Math.min(.1,(t-MFO.last)/1000);MFO.last=t;let wf=1;try{wf=frWf(frWx());}catch(e){}
+  if(S.tab!=='mappa'||zCoperta()){MFO.last=t;return;}const dt=Math.min(.1,(t-MFO.last)/1000);MFO.last=t;let wf=1;try{wf=frWf(frWx());}catch(e){}
   MFO.zs.forEach(z=>{const P=z.P;let g=0;if(z.x>=0){const sg=P.seg.find(s=>z.x>=s.s&&z.x<s.s+s.d)||P.seg[P.seg.length-1];g=sg?sg.g:0;}
     const f=z.k==='scavatore'?1:Math.max(.45,Math.min(1.45,1-g*(z.k==='runner'?6:3)));z.x+=z.v*f*wf*dt;if(z.x>=P.L)z.x=-40-Math.random()*120;
     const d=Math.max(0,z.x);const sg=P.seg.find(s=>d>=s.s&&d<=s.s+s.d)||P.seg[P.seg.length-1];const u=sg?Math.min(1,(d-sg.s)/sg.d):0;

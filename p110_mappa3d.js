@@ -77,7 +77,7 @@ function g3Strato(){const T=THREE;return{id:'g3',type:'custom',renderingMode:'3d
     this.r=new T.WebGLRenderer({canvas:map.getCanvas(),context:gl,antialias:true});this.r.autoClear=false;G3.L=this;},
   render(gl,mtx){try{if(!GM.c0||!GM.on)return;const c=GM.c0,mc=maplibregl.MercatorCoordinate.fromLngLat([c.lon,c.lat],0),s=mc.meterInMercatorCoordinateUnits();
     const l=new T.Matrix4().makeTranslation(mc.x,mc.y,mc.z).scale(new T.Vector3(s,-s,s)).multiply(new T.Matrix4().makeRotationAxis(new T.Vector3(1,0,0),Math.PI/2));
-    this.cam.projectionMatrix=new T.Matrix4().fromArray(mtx).multiply(l);g3Update(this.sc);this.r.resetState();this.r.render(this.sc,this.cam);GM.map.triggerRepaint();}
+    this.cam.projectionMatrix=new T.Matrix4().fromArray(mtx).multiply(l);g3Update(this.sc);this.r.resetState();this.r.render(this.sc,this.cam);zRipeti(GM.map,33);}
     catch(e){G3.err=String(e&&e.message||e);GM.no2d=false;}}};}
 function g3K(){const z=(GM.map&&GM.map.getZoom&&GM.map.getZoom())||18;return Math.max(2.4,Math.min(9,2.4*Math.pow(2,18-z)));}
 function g3Cammina(g,t,v){const u=g.userData;if(!u)return;if(u.gl){const a=v?Math.sin(t*9)*.6:0;u.gl.rotation.z=a;u.gr.rotation.z=-a;if(!u.zombie){u.al.rotation.z=-a*.7;u.ar.rotation.z=a*.7;}else{u.al.rotation.z=1.45+Math.sin(t*3)*.12;u.ar.rotation.z=1.45+Math.sin(t*3+1)*.12;}}
