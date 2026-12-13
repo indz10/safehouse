@@ -1,0 +1,5 @@
+Modelli 3D di Quaternius (https://quaternius.com), licenza CC0 (pubblico dominio).
+zombie1.glb = Zombie_Basic, zombie2.glb = Zombie_Chubby (Zombie Apocalypse Kit, animazioni Idle, Walk, HitReact, Death, Punch)
+auto1.glb = NormalCar1, auto2.glb = SUV (Cars pack)
+Convertiti in GLB con gltf-transform (solo le animazioni usate).
+three-gltf.js (una cartella sopra) = GLTFLoader e SkeletonUtils di three.js r160 (MIT), uniti con esbuild per usare window.THREE.

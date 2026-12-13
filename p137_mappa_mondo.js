@@ -109,14 +109,14 @@ function p2Copertura(m){const w=m.getContainer().closest('.mapfull')||m.getConta
   const poco=nb<3&&nr<3;if(!poco){if(c)c.remove();return;}
   if(!c){w.insertAdjacentHTML('beforeend','<div class="p2cov" role="status">📡 Qui OpenStreetMap ha pochi dati: case, strade e negozi possono mancare. Quello che vedi è vero; i danni e i cartelli sono scenografia.</div>');}}
 /* 🔢 segnaposti affollati: uno solo col numero (un tocco avvicina) */
-const P2_GRP='.lm-zm,.lm-posto,.lm-evt,.lm-sp,.lm-sp2,.lm-pres,.lm-surv,.lm-ally:not(.lm-mine),.lm-esp,.lm-sped';
+const P2_GRP='.lm-zm:not(.qtno),.lm-posto,.lm-evt,.lm-sp,.lm-sp2,.lm-pres,.lm-surv,.lm-ally:not(.lm-mine),.lm-esp,.lm-sped';
 function p2Gruppi(){const m=P2.map;if(!m||(m.isMoving&&m.isMoving())||document.hidden)return;const box=m.getContainer();const all=[...box.querySelectorAll(P2_GRP)];
   all.forEach(e=>{e.classList.remove('p2-hid');const n=e.querySelector(':scope > .p2n');if(n)n.remove();});
   if(m.getZoom()>=18.5)return;
   const V=all.map(e=>{const r=e.getBoundingClientRect();return{e,x:r.left+r.width/2,y:r.top+r.height/2,ok:r.width>0&&e.offsetParent!==null};}).filter(v=>v.ok);
   /* prima i più importanti: eventi e boss, poi zombie, poi il resto */
   const pri=v=>v.e.matches('.lm-evt,.lm-boss')?0:v.e.matches('.lm-zm')?1:2;V.sort((a,b)=>pri(a)-pri(b));
-  const capi=[];V.forEach(v=>{const c=capi.find(k=>Math.hypot(k.x-v.x,k.y-v.y)<30);if(c){c.n++;v.e.classList.add('p2-hid');}else capi.push(Object.assign(v,{n:1}));});
+  const capi=[];V.forEach(v=>{const c=capi.find(k=>Math.hypot(k.x-v.x,k.y-v.y)<22);if(c){c.n++;v.e.classList.add('p2-hid');}else capi.push(Object.assign(v,{n:1}));});
   const br=box.getBoundingClientRect();
   capi.filter(c=>c.n>1).forEach(c=>{const b=document.createElement('button');b.type='button';b.className='p2n';b.textContent='+'+(c.n-1);b.setAttribute('aria-label',`Altri ${c.n-1} qui: avvicina`);
     b.dataset.x=c.x-br.left;b.dataset.y=c.y-br.top;c.e.appendChild(b);});}
