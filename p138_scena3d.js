@@ -19,7 +19,8 @@ function s3Strade(m,c0,cx,cy){let F=[];try{F=m.querySourceFeatures('omt',{source
       if(Math.hypot((ax+bx)/2-cx,(ay+by)/2-cy)>S3_R)continue;const k=ax.toFixed(1)+','+ay.toFixed(1)+','+bx.toFixed(1)+','+by.toFixed(1);if(visti.has(k))continue;visti.add(k);
       out.push([ax,ay,bx,by,a[0],a[1],b[0],b[1],cl]);}});});return out;}
 /* libera la memoria grafica di un gruppo tolto (geometrie e materiali sono creati nuovi per ogni modello) */
-function s3Libera(g){if(!g)return;try{if(g.parent)g.parent.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose();const M=o.material;(Array.isArray(M)?M:M?[M]:[]).forEach(x=>{if(x.map)x.map.dispose();x.dispose();});});}catch(e){}}
+function s3Libera(g){if(!g)return;S3.fuochi=[];S3.zombie=[];try{if(g.parent)g.parent.remove(g);}catch(e){}
+  g.traverse(o=>{try{if(o.geometry)o.geometry.dispose();const M=o.material;(Array.isArray(M)?M:M?[M]:[]).forEach(x=>x.dispose());}catch(e){}});}
 function s3Rifai(Lr,c0,m,cx,cy){s3Libera(S3.g);const g=S3.g=new THREE.Group();S3.fuochi=[];S3.zombie=[];Lr.sc.add(g);let n=0;
   const segs=s3Strade(m,c0,cx,cy).sort((p,q)=>Math.hypot((p[0]+p[2])/2-cx,(p[1]+p[3])/2-cy)-Math.hypot((q[0]+q[2])/2-cx,(q[1]+q[3])/2-cy));
   for(const s of segs){if(n>=S3_MAX)break;const[ax,ay,bx,by,la,oa,lb,ob,cl]=s;const L=Math.hypot(bx-ax,by-ay);if(L<10)continue;
