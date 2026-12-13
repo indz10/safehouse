@@ -1289,6 +1289,10 @@ body[data-tab=orda] #accFab{display:none!important}
 .arnfx{position:fixed;inset:0;z-index:9500;background:#fff;display:flex;align-items:center;justify-content:center;animation:arnfl .7s ease-out forwards}.arnfx b{font-size:80px;animation:arnzo .7s ease-in forwards}
 .arnfx.rid{animation:arnfd .18s linear forwards}.arnfx.rid b{animation:none}
 @keyframes arnfl{0%{background:#fff}30%{background:#c01818}100%{background:#120c1f}}@keyframes arnzo{0%{transform:scale(.4)}100%{transform:scale(6);opacity:0}}@keyframes arnfd{0%{opacity:0}100%{opacity:1;background:#120c1f}}
+/* FLUIDITÀ: con l'arena aperta il resto dell'app (mappa, segnaposti, nebbia, zombie che camminano: 46 animazioni infinite) non si disegna e non si anima */
+body.arnon>:not(#arena):not(.arnfx):not(.vidrec):not(.enpop):not(.m2zoom){visibility:hidden!important}
+body.arnon>:not(#arena):not(.arnfx),body.arnon>:not(#arena):not(.arnfx) *{animation-play-state:paused!important}
+.arnfps{position:absolute;left:50%;bottom:calc(6px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:5;background:rgba(0,0,0,.7);color:#7cff7c;font:700 11px monospace;padding:2px 7px;border-radius:6px;pointer-events:none}
 #arena{position:fixed;inset:0;z-index:9400;background:#120c1f;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);user-select:none;-webkit-user-select:none;touch-action:none}
 .arntop{display:flex;gap:8px;align-items:flex-start;padding:6px 10px 4px;font-family:ui-monospace,Menlo,monospace}.arnhp{flex:1;min-width:0}.arnhp b{display:block;font-size:13px;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ffe66d;text-shadow:2px 2px 0 #c01818}.arnhp.z{text-align:right}
 .arnhp i{position:relative;display:block;height:16px;border:3px solid #ffe66d;background:#3a0a0a;box-shadow:0 0 0 2px #000;overflow:hidden}.arnhp s,.arnhp u{position:absolute;top:0;bottom:0;left:0;width:100%;text-decoration:none}

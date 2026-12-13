@@ -14,7 +14,9 @@ function zEvery(fn,ms,nome){const t={fn,ms:Math.max(ZCLOCK.tick,+ms||0),nome:nom
 /* Fase 7a: con l'app in sfondo (telefono bloccato, altra app) i compiti non girano: meno batteria e niente richieste inutili.
    Al ritorno in primo piano ripartono subito (quelli scaduti girano al primo giro dell'orologio). */
 function zClockTick(){if(document.hidden)return;const now=Date.now();
-  for(const t of ZCLOCK.t){if(now<t.next-60)continue;   /* 60 ms di tolleranza: il compito da 1 s gira davvero ogni secondo */
+  /* FLUIDITÀ: durante uno scontro nell'arena i compiti aspettano (ripartono alla fine, sparsi in 2 s per non bloccare il risultato) */
+  const lotta=typeof ARN!=='undefined'&&ARN&&ARN.g&&!ARN.g.fine;let i=0;
+  for(const t of ZCLOCK.t){i++;if(lotta&&!t.inLotta){if(t.next<now+300)t.next=now+300+(i%8)*250;continue;}if(now<t.next-60)continue;   /* 60 ms di tolleranza: il compito da 1 s gira davvero ogni secondo */
     t.next+=t.ms;if(t.next<=now)t.next=now+t.ms;          /* cadenza fissa; dopo una pausa lunga riparte da adesso */
     try{t.fn();}catch(e){console.warn('orologio',t.nome,e);}}}
 /* FLUIDITÀ: la mappa del Mondo è coperta (app in sfondo, arena, Lente, Gioco, Assedio, boss, fumetto o una scheda aperta)?
