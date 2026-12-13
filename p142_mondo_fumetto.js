@@ -63,7 +63,7 @@ function tfImmagini(m){const notte=tfNotte();const add=(n,img,pr)=>{try{if(m.has
 function tfSet(m,id,p,v){try{if(!m.getLayer(id))return;if(JSON.stringify(m.getPaintProperty(id,p))===JSON.stringify(v))return;m.setPaintProperty(id,p,v);TF.n++;}catch(e){TF.err=String(e&&e.message||e);}}
 const TF_V6=['%',['to-number',['id'],0],6],TF_V3=['%',['to-number',['id'],0],3];
 /* luce e cielo: tramonto di giorno, viola di notte */
-function tfCielo(m){const n=tfNotte();const key=n?'n':'g';if(m._tfCielo===key&&m.getSky&&m.getSky())return;
+function tfCielo(m){const n=tfNotte();const key=n?'n':'g';let lc='';try{lc=(m.getLight()||{}).color||'';}catch(e){}if(m._tfCielo===key&&m.getSky&&m.getSky()&&lc===(n?'#b9a3ff':'#ffd39a'))return;
   try{m.setSky(n?{'sky-color':'#1d1733','horizon-color':'#5b3b6f','fog-color':'#2b2142','sky-horizon-blend':.7,'horizon-fog-blend':.6,'fog-ground-blend':.4,'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,12,0]}
     :{'sky-color':'#86a9c8','horizon-color':'#f7c27c','fog-color':'#eab27c','sky-horizon-blend':.6,'horizon-fog-blend':.55,'fog-ground-blend':.35,'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,12,0]});}catch(e){}
   try{m.setLight(n?{anchor:'map',color:'#b9a3ff',intensity:.35,position:[1.4,210,40]}:{anchor:'map',color:'#ffd39a',intensity:.55,position:[1.5,245,32]});}catch(e){}
