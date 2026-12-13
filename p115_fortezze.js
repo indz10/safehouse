@@ -61,7 +61,7 @@ function fzStrato(id,origine){const T=THREE;return{id,type:'custom',renderingMod
     const mc=maplibregl.MercatorCoordinate.fromLngLat([c.lon,c.lat],0),s=mc.meterInMercatorCoordinateUnits();
     const l=new T.Matrix4().makeTranslation(mc.x,mc.y,mc.z).scale(new T.Vector3(s,-s,s)).multiply(new T.Matrix4().makeRotationAxis(new T.Vector3(1,0,0),Math.PI/2));
     this.cam.projectionMatrix=new T.Matrix4().fromArray(mtx).multiply(l);fzSync(this,c);this.r.resetState();this.r.render(this.sc,this.cam);
-    if(this.anim)this.map.triggerRepaint();}catch(e){FTZ.err=String(e&&e.message||e);}}};}
+    if(this.anim)zRipeti(this.map,66);}catch(e){FTZ.err=String(e&&e.message||e);}}};}
 function fzSync(Lr,c){const t=performance.now()/1000,notte=(()=>{const h=new Date().getHours();return h>=18||h<7;})();
   if(Lr.ver!==FTZ.ver){Lr.ver=FTZ.ver;const vivi={};
     (FTZ.L||[]).forEach(row=>{if(row.lat==null)return;const key=row.bid+'|'+JSON.stringify(row.defs)+'|'+JSON.stringify(row.danni)+'|'+row.crollata;vivi[key]=1;

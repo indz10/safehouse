@@ -97,7 +97,7 @@ async function p2Lingua(m){if(!m||m.getZoom()<14||Date.now()-P2.langT<20000)retu
       cc=(d&&d.address&&d.address.country_code)||'';if(cc)try{localStorage.setItem(k,cc);}catch(e){}}catch(e){}}
   const l=P2_PAESE[cc]||(cc?'en':P2.lang);if(l!==P2.lang){P2.lang=l;try{m.setLayoutProperty('p2-cart','text-field',p2Frasi());}catch(e){}}}
 /* ✨ insegne al neon che vanno e vengono (sempre le stesse: dipende dall'ID) */
-zEvery(()=>{const m=P2.map;if(!m||document.hidden||S.tab!=='mappa'||!m.getLayer||!m.getLayer('p2-neon')||m.getZoom()<17||(m.isMoving&&m.isMoving())||document.querySelector('#sheet.open'))return;P2.tick=(P2.tick+1)%6;
+zEvery(()=>{const m=P2.map;if(!m||zCoperta()||S.tab!=='mappa'||!m.getLayer||!m.getLayer('p2-neon')||m.getZoom()<17||(m.isMoving&&m.isMoving())||document.querySelector('#sheet.open'))return;P2.tick=(P2.tick+1)%6;
   try{m.setPaintProperty('p2-neon','text-opacity',['case',['==',['%',['+',['to-number',['id'],0],P2.tick],3],0],.12,['==',['%',['+',['to-number',['id'],0],P2.tick],5],0],.45,1]);}catch(e){}},1800,'p2-neon');
 /* 📐 vista d'insieme: dritta dal mondo alla regione, inclinata dal quartiere in giù (solo quando si passa la soglia) */
 function p2Inclina(m){const z=m.getZoom(),p=m.getPitch();const prima=P2.lastZ;P2.lastZ=z;if(prima==null)return;
