@@ -35,7 +35,7 @@ function m3Strato(){const T=THREE;return{id:'zw3',type:'custom',renderingMode:'3
   render(gl,mtx){try{const m=this.map;if(!m3On(m))return;const c0=m._m3c||(m._m3c=(()=>{const c=m.getCenter();return{lat:c.lat,lon:c.lng};})());
     const mc=maplibregl.MercatorCoordinate.fromLngLat([c0.lon,c0.lat],0),s=mc.meterInMercatorCoordinateUnits();
     const l=new T.Matrix4().makeTranslation(mc.x,mc.y,mc.z).scale(new T.Vector3(s,-s,s)).multiply(new T.Matrix4().makeRotationAxis(new T.Vector3(1,0,0),Math.PI/2));
-    this.cam.projectionMatrix=new T.Matrix4().fromArray(mtx).multiply(l);const n=m3Sync(this,c0,m);this.r.resetState();this.r.render(this.sc,this.cam);if(n)m.triggerRepaint();}catch(e){M3.err=String(e&&e.message||e);}}};}
+    this.cam.projectionMatrix=new T.Matrix4().fromArray(mtx).multiply(l);const n=m3Sync(this,c0,m);this.r.resetState();this.r.render(this.sc,this.cam);if(n)zRipeti(m);}catch(e){M3.err=String(e&&e.message||e);}}};}
 function m3Sync(Lr,c0,m){const L=((typeof ZM!=='undefined'&&ZM.L)||[]).filter(z=>!z.preso).slice(0,40);const vivi={};const k=m3K(m);const t=performance.now()/1000;
   const kx=111320*Math.cos(c0.lat*Math.PI/180),ky=110540;
   L.forEach((z,i)=>{vivi[z.id]=1;let g=Lr.obj[z.id];if(!g){try{g=g3Zombie(z);}catch(e){return;}Lr.obj[z.id]=g;Lr.sc.add(g);g.rotation.y=(i*1.7)%6.28;}

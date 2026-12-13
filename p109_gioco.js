@@ -109,7 +109,10 @@ function gmTap(X,Y,ll){if(!GM.map)return;let hit=null,bd=30;
   if(!hit||hit.k==='av'){if(hit&&hit.k==='av'){misSheet();return;}if(ll)gmCammina(ll.lat,ll.lng);return;}try{sfx&&sfx('tap');}catch(e){}
   if(hit.k==='zombie')arnCard(hit.z);else if(hit.k==='cassa')zmVicino();else if(hit.k==='casa')casasSheet();
   else if(hit.k==='sup'){const m=hit.s.m;if(m&&m.tipo==='scontro'&&hit.s.fermo)arnVai(m.id,m.ic);else if(m&&m.tipo==='spedizione'&&hit.s.fermo)supSheet('sped');else misSheet();}}
-function gmLoop(now){if(!GM.on)return;const dt=Math.min(.05,(now-(GM.lastT||now))/1000);GM.lastT=now;GM.t=now/1000;if(GM.map){const s=gmSup();gmAvStep(dt);
+function gmLoop(now){if(!GM.on)return;
+  /* FLUIDITÀ: sotto l'arena (o con l'app in sfondo) il Gioco non si ridisegna */
+  if(document.hidden||(typeof ARN!=='undefined'&&ARN.g)){GM.lastT=now;GM.raf=requestAnimationFrame(gmLoop);return;}
+  const dt=Math.min(.05,(now-(GM.lastT||now))/1000);GM.lastT=now;GM.t=now/1000;if(GM.map){const s=gmSup();gmAvStep(dt);
     if(GM.follow&&s.m&&!s.fermo&&now-(GM.lastFollow||0)>500){GM.lastFollow=now;try{GM.map.easeTo({center:gmLL(s.x,s.y),duration:500});}catch(e){}}
     else if(GM.follow&&GM.av&&now-(GM.lastFollow||0)>(GM.av.pad?120:GM.av.P?500:1500)){GM.lastFollow=now;try{GM.map.easeTo({center:[GM.av.lon,GM.av.lat],duration:GM.av.pad?120:GM.av.P?500:800});}catch(e){}}
     const txt=gmAvTxt(s);const tx=GM.el.querySelector('[data-gmtxt]');if(tx&&tx.textContent!==txt)tx.textContent=txt;gmDraw(s);}
